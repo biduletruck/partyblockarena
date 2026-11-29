@@ -2,6 +2,8 @@
 
 Jeu de puzzle mobile inspiré du genre « block puzzle », avec un mode 1v1 en ligne.
 
+> 📋 Avancement détaillé, décisions et reste à faire : **[SUIVI.md](SUIVI.md)**
+
 - **Client** : TypeScript + Phaser 3 + Vite, empaqueté pour Android avec Capacitor.
 - **Serveur** : Node.js + Fastify + Socket.IO + SQLite.
 - **Cœur de jeu partagé** : `packages/game-core` (plateau 8×8, pièces, score, combos, PRNG déterministe).

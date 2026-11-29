@@ -17,10 +17,10 @@ import {
   VERSION,
   W,
 } from '../theme';
-import { drawDimmer, drawPanel, makeButton, makeTextButton, toast } from '../ui';
+import { createLayer, drawDimmer, drawPanel, makeButton, makeTextButton, toast } from '../ui';
 
 export class MenuScene extends Phaser.Scene {
-  private modal: Phaser.GameObjects.Container | null = null;
+  private modal: ReturnType<typeof createLayer> | null = null;
   private versusBadge: Phaser.GameObjects.Text | null = null;
   private unsubscribe: (() => void) | null = null;
 
@@ -221,7 +221,7 @@ export class MenuScene extends Phaser.Scene {
   private openSettings(): void {
     if (this.modal) return;
 
-    const layer = this.add.container(0, 0).setDepth(1000);
+    const layer = createLayer(this, 900);
     const dim = drawDimmer(this, 0.7);
     const panel = drawPanel(this, 80, 280, 560, 660, { radius: 34 });
 
@@ -354,7 +354,7 @@ export class MenuScene extends Phaser.Scene {
   private openHowTo(): void {
     if (this.modal) return;
 
-    const layer = this.add.container(0, 0).setDepth(1000);
+    const layer = createLayer(this, 900);
     const dim = drawDimmer(this, 0.7);
     const panel = drawPanel(this, 80, 320, 560, 580, { radius: 34 });
 
