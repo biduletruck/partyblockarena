@@ -1,0 +1,26 @@
+import { defineConfig } from 'vite';
+import { fileURLToPath, URL } from 'node:url';
+
+export default defineConfig({
+  base: './',
+  resolve: {
+    alias: {
+      '@blockparty/game-core': fileURLToPath(
+        new URL('../../packages/game-core/src/index.ts', import.meta.url),
+      ),
+      '@blockparty/protocol': fileURLToPath(
+        new URL('../../packages/protocol/src/index.ts', import.meta.url),
+      ),
+    },
+  },
+  server: {
+    host: true,
+    port: 5173,
+    strictPort: true,
+  },
+  build: {
+    target: 'es2022',
+    sourcemap: true,
+    chunkSizeWarningLimit: 2000,
+  },
+});

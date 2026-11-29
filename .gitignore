@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Android / Capacitor
+apps/client/android/.gradle/
+apps/client/android/app/build/
+apps/client/android/build/
+apps/client/android/local.properties
+apps/client/android/.idea/
+apps/client/android/app/release/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Runtime data
+apps/server/data/
+*.db
+*.db-shm
+*.db-wal
+backups/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Reference artifacts (APK bundle)
+origin/
+
+# Logs / OS
+*.log
+.DS_Store
+Thumbs.db

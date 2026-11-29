@@ -1,0 +1,31 @@
+{
+  "name": "blockparty",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Block Party - puzzle mobile FR/EN avec mode 1v1",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @blockparty/client",
+    "dev:server": "npm run dev -w @blockparty/server",
+    "build": "npm run build -w @blockparty/game-core && npm run build -w @blockparty/protocol && npm run build -w @blockparty/client",
+    "build:client": "npm run build -w @blockparty/client",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "cap:sync": "npm run cap:sync -w @blockparty/client",
+    "cap:android": "npm run cap:android -w @blockparty/client",
+    "apk:debug": "npm run apk:debug -w @blockparty/client"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,142 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #070b16;
+}
+
+body {
+  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 0%, #14204a 0%, #070b16 62%);
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(4, 8, 18, 0.72);
+  backdrop-filter: blur(6px);
+  animation: bp-fade 140ms ease-out;
+}
+
+.bp-card {
+  width: min(420px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 26px 24px 22px;
+  border-radius: 26px;
+  background: linear-gradient(180deg, #223059 0%, #1a2444 100%);
+  border: 2px solid #3a4c86;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.bp-title {
+  margin: 0;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  color: #f2f5ff;
+}
+
+.bp-message {
+  margin: 0;
+  font-family: 'Nunito', system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #9fb0d8;
+}
+
+.bp-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 2px solid #3a4c86;
+  background: #0e1730;
+  color: #f2f5ff;
+  font-family: 'Nunito', system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.bp-input:focus {
+  border-color: #7cc6fe;
+  box-shadow: 0 0 0 3px rgba(124, 198, 254, 0.22);
+}
+
+.bp-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.bp-btn {
+  flex: 1;
+  padding: 13px 18px;
+  border-radius: 16px;
+  border: 2px solid transparent;
+  font-family: 'Fredoka', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 120ms ease;
+}
+
+.bp-btn:active {
+  transform: scale(0.97);
+}
+
+.bp-btn-primary {
+  background: linear-gradient(180deg, #a9dcff 0%, #7cc6fe 100%);
+  color: #0b1224;
+}
+
+.bp-btn-ghost {
+  background: #1b2542;
+  border-color: #3a4c86;
+  color: #f2f5ff;
+}
+
+@keyframes bp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
