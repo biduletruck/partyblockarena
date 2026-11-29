@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sfx } from '../audio';
+import { showBanner } from '../ads';
 import { getLang, setLang, t } from '../i18n';
 import { net } from '../net/store';
 import { loadSave, updateSave } from '../storage';
@@ -41,6 +42,7 @@ export class MenuScene extends Phaser.Scene {
     // Connect straight away so the player shows up in other lobbies and can
     // receive a challenge while sitting on the menu.
     void net.connect().catch(() => undefined);
+    void showBanner();
     this.unsubscribe = net.subscribe(() => this.updateVersusBadge());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribe?.();

@@ -67,6 +67,20 @@ async function start(): Promise<void> {
 
   net.onMatchStart((match) => launchDuel(game, match));
 
+  // A challenge received while browsing the menu should surface immediately
+  // instead of waiting for the player to open the 1v1 screen.
+  let lastInviteId: string | null = null;
+  net.subscribe(() => {
+    const id = net.incoming?.id ?? null;
+    if (id && id !== lastInviteId) {
+      const active = game.scene.getScenes(true).map((scene) => scene.scene.key);
+      if (!active.includes('Game') && !active.includes('Versus')) {
+        game.scene.start('Versus');
+      }
+    }
+    lastInviteId = id;
+  });
+
   if (import.meta.env.DEV) {
     (window as unknown as { __blockparty?: Phaser.Game }).__blockparty = game;
     (window as unknown as { __net?: typeof net }).__net = net;

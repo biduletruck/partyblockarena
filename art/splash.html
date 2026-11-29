@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Block Party splash</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #0b1224; }
+      canvas { display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="splash" width="2732" height="2732"></canvas>
+    <script>
+      const canvas = document.getElementById('splash');
+      const ctx = canvas.getContext('2d');
+      const S = 2732;
+
+      const bg = ctx.createLinearGradient(0, 0, S, S);
+      bg.addColorStop(0, '#16224a');
+      bg.addColorStop(0.55, '#101a33');
+      bg.addColorStop(1, '#080d1c');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, S, S);
+
+      const glow = ctx.createRadialGradient(S / 2, S / 2, 80, S / 2, S / 2, S * 0.5);
+      glow.addColorStop(0, 'rgba(124, 198, 254, 0.22)');
+      glow.addColorStop(1, 'rgba(124, 198, 254, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, S, S);
+
+      // faint grid of tiles
+      const cell = 300;
+      ctx.save();
+      ctx.globalAlpha = 0.05;
+      ctx.fillStyle = '#8fb6ff';
+      for (let y = 0; y < S; y += cell) {
+        for (let x = 0; x < S; x += cell) {
+          ctx.beginPath();
+          ctx.roundRect(x + 22, y + 22, cell - 44, cell - 44, 56);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      const img = new Image();
+      img.onload = () => {
+        const size = 1180;
+        const x = (S - size) / 2;
+        const y = (S - size) / 2 - 90;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.45)';
+        ctx.shadowBlur = 90;
+        ctx.shadowOffsetY = 40;
+        ctx.drawImage(img, x, y, size, size);
+        ctx.restore();
+        document.title = 'ready';
+      };
+      img.src = 'concepts/icon-a-pastel-neon.png';
+    </script>
+  </body>
+</html>

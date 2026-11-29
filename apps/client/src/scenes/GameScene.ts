@@ -9,6 +9,7 @@ import {
   type PieceDef,
 } from '@blockparty/game-core';
 import type { MatchResult, PublicUser } from '@blockparty/protocol';
+import { hideBanner, maybeShowInterstitial } from '../ads';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import { t } from '../i18n';
@@ -103,6 +104,7 @@ export class GameScene extends Phaser.Scene {
   private duelEndsAt = 0;
   private duelFinished = false;
   private resultLayer: ReturnType<typeof createLayer> | null = null;
+  private resultIsFinal = false;
   private progressTimer: Phaser.Time.TimerEvent | null = null;
   private unsubscribe: (() => void) | null = null;
 
@@ -120,6 +122,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     sfx.enabled = loadSave().sound;
+    void hideBanner();
     this.state = createGame(this.duel?.seed ?? this.pendingSeed);
     this.busy = false;
     this.locked = Boolean(this.duel);
@@ -127,6 +130,7 @@ export class GameScene extends Phaser.Scene {
     this.displayScore = 0;
     this.moveLog = [];
     this.duelFinished = false;
+    this.resultIsFinal = false;
     this.resultLayer = null;
     this.gameOverLayer = null;
     this.pauseLayer = null;
@@ -499,8 +503,9 @@ export class GameScene extends Phaser.Scene {
       this.drawDuelBar();
 
       const result = net.result;
-      if (result && result.matchId === this.duel?.matchId && !this.duelFinished) {
-        this.finishDuel(result);
+      if (result && result.matchId === this.duel?.matchId) {
+        if (!this.duelFinished) this.finishDuel(result);
+        else if (!this.resultIsFinal) this.showFinalResult(result);
       }
     });
 
@@ -588,8 +593,16 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(400, () => this.showResult(result ?? net.result));
   }
 
+  /** Replaces the "waiting for opponent" panel once the server result lands. */
+  private showFinalResult(result: MatchResult): void {
+    this.resultLayer?.destroy();
+    this.resultLayer = null;
+    this.showResult(result);
+  }
+
   private showResult(result: MatchResult | null): void {
     if (this.resultLayer) return;
+    this.resultIsFinal = Boolean(result);
     this.resultLayer = createLayer(this, 900);
 
     const duel = this.duel!;
@@ -1160,6 +1173,7 @@ export class GameScene extends Phaser.Scene {
 
     sfx.gameOver();
     haptic(60);
+    void maybeShowInterstitial();
 
     const layer = createLayer(this, 900);
     const dim = drawDimmer(this, 0.72);
