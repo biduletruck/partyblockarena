@@ -2,25 +2,30 @@ import Phaser from 'phaser';
 import { sfx } from '../audio';
 import { showBanner } from '../ads';
 import { getLang, setLang, t } from '../i18n';
+import { ensureSession, fetchLeaderboard } from '../net/api';
 import { net } from '../net/store';
 import { loadSave, updateSave } from '../storage';
 import {
   ACCENT_2,
+  ACCENT_2_HEX,
   COLORS,
   FONT_BODY,
   FONT_TITLE,
   H,
+  HEX,
   INK,
   MUTED,
   PANEL,
+  STROKE,
   TEXT,
   VERSION,
   W,
 } from '../theme';
-import { createLayer, drawDimmer, drawPanel, makeButton, makeTextButton, toast } from '../ui';
+import { createLayer, drawAvatar, drawDimmer, drawPanel, makeButton, toast } from '../ui';
 
 export class MenuScene extends Phaser.Scene {
   private modal: ReturnType<typeof createLayer> | null = null;
+  private modalCleanup: (() => void) | null = null;
   private versusBadge: Phaser.GameObjects.Text | null = null;
   private unsubscribe: (() => void) | null = null;
 
@@ -45,6 +50,7 @@ export class MenuScene extends Phaser.Scene {
     void showBanner();
     this.unsubscribe = net.subscribe(() => this.updateVersusBadge());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.closeModal();
       this.unsubscribe?.();
       this.unsubscribe = null;
     });
@@ -113,21 +119,21 @@ export class MenuScene extends Phaser.Scene {
 
   private buildHero(): void {
     this.add
-      .text(W / 2, 164, 'BLOCK', {
+      .text(W / 2, 174, 'PARTY BLOCK', {
         fontFamily: FONT_TITLE,
-        fontSize: '104px',
+        fontSize: '72px',
         color: TEXT,
         fontStyle: 'bold',
         stroke: '#0b1224',
-        strokeThickness: 12,
+        strokeThickness: 10,
       })
       .setOrigin(0.5, 0)
       .setShadow(0, 8, '#000000', 16, true, true);
 
     this.add
-      .text(W / 2, 266, 'PARTY', {
+      .text(W / 2, 256, 'ARENA', {
         fontFamily: FONT_TITLE,
-        fontSize: '104px',
+        fontSize: '108px',
         color: TEXT,
         fontStyle: 'bold',
         stroke: '#0b1224',
@@ -193,7 +199,17 @@ export class MenuScene extends Phaser.Scene {
     versus.add(this.versusBadge);
     this.updateVersusBadge();
 
-    makeTextButton(this, W / 2, 986, t('howTo'), () => this.openHowTo());
+    makeButton(this, 140, 956, 212, 58, t('leaderboard'), {
+      variant: 'ghost',
+      fontSize: 18,
+      onClick: () => void this.openLeaderboard(),
+    });
+
+    makeButton(this, 368, 956, 212, 58, t('howTo'), {
+      variant: 'ghost',
+      fontSize: 18,
+      onClick: () => this.openHowTo(),
+    });
   }
 
   private updateVersusBadge(): void {
@@ -209,7 +225,7 @@ export class MenuScene extends Phaser.Scene {
 
   private buildFooter(): void {
     this.add
-      .text(W / 2, H - 44, `v${VERSION}  ·  ycdesign.fr`, {
+      .text(W / 2, 1064, `v${VERSION}  ·  ycdesign.fr`, {
         fontFamily: FONT_BODY,
         fontSize: '18px',
         color: MUTED,
@@ -388,7 +404,180 @@ export class MenuScene extends Phaser.Scene {
     this.modal = layer;
   }
 
+  private async openLeaderboard(): Promise<void> {
+    if (this.modal) return;
+
+    const layer = createLayer(this, 900);
+    const dim = drawDimmer(this, 0.72);
+    const panel = drawPanel(this, 46, 130, 628, 980, { radius: 34 });
+
+    const title = this.add
+      .text(W / 2, 168, t('leaderboard'), {
+        fontFamily: FONT_TITLE,
+        fontSize: '36px',
+        color: TEXT,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5, 0);
+
+    const status = this.add
+      .text(W / 2, 520, t('leaderboardLoading'), {
+        fontFamily: FONT_BODY,
+        fontSize: '21px',
+        color: MUTED,
+        align: 'center',
+      })
+      .setOrigin(0.5);
+
+    const close = makeButton(this, W / 2 - 120, 1022, 240, 62, t('close'), {
+      variant: 'ghost',
+      fontSize: 22,
+      onClick: () => this.closeModal(),
+    });
+
+    layer.add([dim, panel, title, status, close]);
+    this.modal = layer;
+
+    try {
+      await ensureSession().catch(() => undefined);
+      const data = await fetchLeaderboard(20);
+      if (this.modal !== layer) return;
+
+      status.destroy();
+
+      // Player rank bar
+      const rankPanel = drawPanel(this, 76, 926, 568, 72, { fill: 0x141d36, radius: 20 });
+      const rankLabel =
+        data.me && data.me.rank !== null
+          ? `${t('yourRank')}  ·  #${data.me.rank}  ·  ${data.me.bestScore} ${t('pts')}`
+          : `${t('yourRank')}  ·  ${t('unranked')}`;
+      const rankText = this.add
+        .text(W / 2, 962, rankLabel, {
+          fontFamily: FONT_TITLE,
+          fontSize: '21px',
+          color: ACCENT_2_HEX,
+          fontStyle: 'bold',
+        })
+        .setOrigin(0.5);
+      layer.add([rankPanel, rankText]);
+
+      if (data.players.length === 0) {
+        const empty = this.add
+          .text(W / 2, 520, t('leaderboardEmpty'), {
+            fontFamily: FONT_BODY,
+            fontSize: '21px',
+            color: MUTED,
+            align: 'center',
+            wordWrap: { width: 480 },
+          })
+          .setOrigin(0.5);
+        layer.add([empty]);
+        return;
+      }
+
+      const view = { x: 76, y: 232, w: 568, h: 672 };
+      const rowH = 68;
+      const rowGap = 10;
+      const listContainer = this.add.container(view.x, view.y).setDepth(902);
+      const maskShape = this.make.graphics({ x: 0, y: 0 }, false);
+      maskShape.fillStyle(0xffffff, 1);
+      maskShape.fillRoundedRect(view.x, view.y, view.w, view.h, 20);
+      listContainer.setMask(maskShape.createGeometryMask());
+
+      const myId = net.me?.id;
+      let y = 0;
+      data.players.forEach((player, index) => {
+        const rank = index + 1;
+        const isMe = Boolean(myId && player.id === myId);
+        const rowG = this.add.graphics();
+        rowG.fillStyle(isMe ? 0x223854 : 0x141d36, 0.96);
+        rowG.fillRoundedRect(0, y, view.w, rowH, 18);
+        rowG.lineStyle(2, isMe ? ACCENT_2 : STROKE, isMe ? 0.85 : 0.6);
+        rowG.strokeRoundedRect(0, y, view.w, rowH, 18);
+        listContainer.add(rowG);
+
+        const medalColor =
+          rank === 1 ? '#ffd166' : rank === 2 ? '#d4d8e8' : rank === 3 ? '#f4a261' : MUTED;
+        const rankTxt = this.add
+          .text(28, y + rowH / 2, `#${rank}`, {
+            fontFamily: FONT_TITLE,
+            fontSize: '22px',
+            color: medalColor,
+            fontStyle: 'bold',
+          })
+          .setOrigin(0.5);
+
+        const avatar = drawAvatar(this, 86, y + rowH / 2, 20, player.avatar, player.pseudo);
+
+        const pseudoTxt = this.add
+          .text(122, y + rowH / 2, player.pseudo, {
+            fontFamily: FONT_TITLE,
+            fontSize: '21px',
+            color: isMe ? ACCENT_2_HEX : TEXT,
+            fontStyle: 'bold',
+          })
+          .setOrigin(0, 0.5);
+
+        const scoreTxt = this.add
+          .text(view.w - 20, y + rowH / 2, `${player.bestScore}`, {
+            fontFamily: FONT_TITLE,
+            fontSize: '22px',
+            color: HEX[2],
+            fontStyle: 'bold',
+          })
+          .setOrigin(1, 0.5);
+
+        listContainer.add([rankTxt, avatar, pseudoTxt, scoreTxt]);
+        y += rowH + rowGap;
+      });
+
+      const contentH = y;
+      let scroll = 0;
+      let scrollStart = 0;
+      const applyScroll = (val: number): void => {
+        const min = Math.min(0, view.h - contentH);
+        scroll = Phaser.Math.Clamp(val, min, 0);
+        listContainer.setY(view.y + scroll);
+      };
+
+      const zone = this.add
+        .zone(view.x + view.w / 2, view.y + view.h / 2, view.w, view.h)
+        .setDepth(901)
+        .setInteractive();
+      this.input.setDraggable(zone);
+      zone.on('dragstart', () => {
+        scrollStart = scroll;
+      });
+      zone.on('drag', (_p: Phaser.Input.Pointer, _dx: number, dragY: number) => {
+        applyScroll(scrollStart + (dragY - zone.y));
+      });
+
+      const onWheel = (pointer: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number): void => {
+        if (
+          pointer.x >= view.x &&
+          pointer.x <= view.x + view.w &&
+          pointer.y >= view.y &&
+          pointer.y <= view.y + view.h
+        ) {
+          applyScroll(scroll - dy * 0.6);
+        }
+      };
+      this.input.on('wheel', onWheel);
+
+      layer.add([zone, listContainer]);
+      this.modalCleanup = () => {
+        this.input.off('wheel', onWheel);
+        maskShape.destroy();
+      };
+    } catch {
+      if (this.modal !== layer) return;
+      status.setText(t('leaderboardError'));
+    }
+  }
+
   private closeModal(): void {
+    this.modalCleanup?.();
+    this.modalCleanup = null;
     this.modal?.destroy();
     this.modal = null;
   }

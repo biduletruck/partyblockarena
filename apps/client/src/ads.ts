@@ -3,8 +3,10 @@ import {
   AdmobConsentStatus,
   BannerAdPosition,
   BannerAdSize,
+  RewardAdPluginEvents,
   type AdMobInitializationOptions,
 } from '@capacitor-community/admob';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { t } from './i18n';
 
 /**
@@ -21,12 +23,20 @@ const TEST = {
   app: 'ca-app-pub-3940256099942544~3347511713',
   banner: 'ca-app-pub-3940256099942544/6300978111',
   interstitial: 'ca-app-pub-3940256099942544/1033173712',
+  rewarded: 'ca-app-pub-3940256099942544/5224354917',
 };
 
 const UNITS = {
   banner: import.meta.env.VITE_ADMOB_BANNER ?? TEST.banner,
   interstitial: import.meta.env.VITE_ADMOB_INTERSTITIAL ?? TEST.interstitial,
+  rewarded: import.meta.env.VITE_ADMOB_REWARDED ?? TEST.rewarded,
 };
+
+const IS_TESTING =
+  Boolean(import.meta.env.DEV) ||
+  (!import.meta.env.VITE_ADMOB_BANNER &&
+    !import.meta.env.VITE_ADMOB_INTERSTITIAL &&
+    !import.meta.env.VITE_ADMOB_REWARDED);
 
 const INTERSTITIAL_EVERY = 3;
 const INTERSTITIAL_COOLDOWN_MS = 120_000;
@@ -42,7 +52,9 @@ function active(): boolean {
 }
 
 let ready = false;
+let initPromise: Promise<void> | null = null;
 let bannerVisible = false;
+let rewardedPrepared = false;
 let lastInterstitial = 0;
 let gameOvers = 0;
 
@@ -53,26 +65,35 @@ async function prepareConsent(): Promise<void> {
       info.isConsentFormAvailable &&
       (info.status === AdmobConsentStatus.REQUIRED || info.status === AdmobConsentStatus.UNKNOWN);
     if (needsForm) await AdMob.showConsentForm();
-  } catch {
+  } catch (err) {
     // UMP is best-effort; ads simply stay non-personalised.
+    console.warn('[ads] consent skipped:', err);
   }
 }
 
 /** Boots the SDK once, after the first frames so startup stays fast. */
 export async function initAds(): Promise<void> {
   if (!active() || ready) return;
-  ready = true;
+  if (initPromise) return initPromise;
 
   const options: AdMobInitializationOptions = {
-    initializeForTesting: Boolean(import.meta.env.DEV),
+    initializeForTesting: IS_TESTING,
   };
 
-  try {
-    await AdMob.initialize(options);
-    await prepareConsent();
-  } catch {
-    ready = false;
-  }
+  initPromise = (async () => {
+    try {
+      await AdMob.initialize(options);
+      await prepareConsent();
+      ready = true;
+    } catch (err) {
+      console.warn('[ads] init failed:', err);
+      ready = false;
+    } finally {
+      initPromise = null;
+    }
+  })();
+
+  return initPromise;
 }
 
 export async function showBanner(): Promise<void> {
@@ -86,10 +107,11 @@ export async function showBanner(): Promise<void> {
       adId: UNITS.banner,
       adSize: BannerAdSize.ADAPTIVE_BANNER,
       position: BannerAdPosition.BOTTOM_CENTER,
-      margin: 0,
-      isTesting: Boolean(import.meta.env.DEV),
+      margin: 16,
+      isTesting: IS_TESTING,
     });
-  } catch {
+  } catch (err) {
+    console.warn('[ads] showBanner failed:', err);
     bannerVisible = false;
   }
 }
@@ -98,7 +120,7 @@ export async function hideBanner(): Promise<void> {
   if (!active() || !bannerVisible) return;
   bannerVisible = false;
   try {
-    await AdMob.hideBanner();
+    await AdMob.removeBanner();
   } catch {
     // Banner may already be gone.
   }
@@ -125,11 +147,97 @@ export async function maybeShowInterstitial(): Promise<void> {
     await hideBanner();
     await AdMob.prepareInterstitial({
       adId: UNITS.interstitial,
-      isTesting: Boolean(import.meta.env.DEV),
+      isTesting: IS_TESTING,
     });
     await AdMob.showInterstitial();
-  } catch {
+  } catch (err) {
     // A failed load must never block the player.
+    console.warn('[ads] interstitial failed:', err);
+  }
+}
+
+export async function preloadRewardedAd(): Promise<void> {
+  if (!active() || rewardedPrepared) return;
+  await initAds();
+  if (!ready) return;
+
+  try {
+    await AdMob.prepareRewardVideoAd({
+      adId: UNITS.rewarded,
+      isTesting: IS_TESTING,
+    });
+    rewardedPrepared = true;
+  } catch (err) {
+    console.warn('[ads] prepareRewardVideoAd failed:', err);
+    rewardedPrepared = false;
+  }
+}
+
+/**
+ * Plays a rewarded video ad and resolves `true` only if the reward was earned.
+ */
+export async function showRewardedAd(): Promise<boolean> {
+  if (!active()) {
+    if (import.meta.env.DEV) {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      return true;
+    }
+    return false;
+  }
+
+  await initAds();
+  if (!ready) return false;
+
+  const handles: PluginListenerHandle[] = [];
+  try {
+    await hideBanner();
+    if (!rewardedPrepared) {
+      await AdMob.prepareRewardVideoAd({
+        adId: UNITS.rewarded,
+        isTesting: IS_TESTING,
+      });
+      rewardedPrepared = true;
+    }
+
+    let rewarded = false;
+    const settled = new Promise<boolean>((resolve) => {
+      let done = false;
+      const finish = (value: boolean): void => {
+        if (done) return;
+        done = true;
+        resolve(value);
+      };
+
+      void (async () => {
+        handles.push(
+          await AdMob.addListener(RewardAdPluginEvents.Rewarded, (item) => {
+            if (!item || item.amount > 0) rewarded = true;
+          }),
+          await AdMob.addListener(RewardAdPluginEvents.Dismissed, () => {
+            finish(rewarded);
+          }),
+          await AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => {
+            finish(false);
+          }),
+        );
+
+        try {
+          const item = await AdMob.showRewardVideoAd();
+          if (item && item.amount > 0) rewarded = true;
+        } catch (err) {
+          console.warn('[ads] showRewardVideoAd failed:', err);
+          finish(false);
+        }
+      })();
+    });
+
+    return await settled;
+  } catch (err) {
+    console.warn('[ads] rewarded ad failed:', err);
+    return false;
+  } finally {
+    rewardedPrepared = false;
+    await Promise.all(handles.map((handle) => handle.remove().catch(() => undefined)));
   }
 }
 

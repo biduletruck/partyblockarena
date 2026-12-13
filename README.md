@@ -1,4 +1,4 @@
-# Block Party
+# Party Block Arena
 
 Jeu de puzzle mobile inspiré du genre « block puzzle », avec un mode 1v1 en ligne.
 
@@ -78,12 +78,15 @@ Les visuels sont dessinés par `art/icon.html` et `art/splash.html`
 - bannière adaptative en bas de l'écran, uniquement sur le menu ;
 - interstitial tous les 3 game over, jamais en duel, avec un délai minimum de
   2 minutes ;
+- vidéo récompensée en fin de partie solo (seconde chance avec timer de 5 s,
+  limitée à 1 fois par partie) ;
 - consentement UMP demandé au premier lancement.
 
 Les identifiants Google de test sont utilisés par défaut :
 
 - `VITE_ADMOB_BANNER`
 - `VITE_ADMOB_INTERSTITIAL`
+- `VITE_ADMOB_REWARDED`
 
 Avant publication, remplacer ces variables **et** le `APPLICATION_ID` dans
 `apps/client/android/app/src/main/AndroidManifest.xml`, puis créer les

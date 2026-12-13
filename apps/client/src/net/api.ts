@@ -39,7 +39,7 @@ export function apiBase(): string {
     return `http://${window.location.hostname}:3000`;
   }
 
-  if (isNative()) return 'http://10.0.2.2:3000';
+  if (isNative()) return 'http://localhost:3000';
 
   return '';
 }
@@ -182,9 +182,33 @@ export interface LeaderboardEntry {
   bestScore: number;
 }
 
-export async function fetchLeaderboard(limit = 20): Promise<LeaderboardEntry[]> {
-  const result = await request<{ players: LeaderboardEntry[] }>(`/api/leaderboard?limit=${limit}`);
-  return result.players;
+export interface LeaderboardResponse {
+  players: LeaderboardEntry[];
+  me: { rank: number | null; bestScore: number } | null;
+}
+
+export async function fetchLeaderboard(limit = 20): Promise<LeaderboardResponse> {
+  return request<LeaderboardResponse>(`/api/leaderboard?limit=${limit}`);
+}
+
+export interface MatchHistoryEntry {
+  id: string;
+  startedAt: number;
+  endedAt: number | null;
+  myScore: number;
+  opponentScore: number;
+  outcome: 'win' | 'loss' | 'draw';
+  opponent: {
+    id: string;
+    code: string;
+    pseudo: string;
+    avatar: number;
+  };
+}
+
+export async function fetchMatchHistory(): Promise<MatchHistoryEntry[]> {
+  const result = await request<{ matches: MatchHistoryEntry[] }>('/api/matches');
+  return result.matches;
 }
 
 export function resetSession(): void {

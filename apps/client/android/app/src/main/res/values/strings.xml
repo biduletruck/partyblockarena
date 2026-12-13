@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Block Party</string>
-    <string name="title_activity_main">Block Party</string>
-    <string name="package_name">com.ycdesign.blockparty</string>
-    <string name="custom_url_scheme">com.ycdesign.blockparty</string>
+    <string name="app_name">Party Block Arena</string>
+    <string name="title_activity_main">Party Block Arena</string>
+    <string name="package_name">com.ycdesign.partyblockarena</string>
+    <string name="custom_url_scheme">com.ycdesign.partyblockarena</string>
 </resources>

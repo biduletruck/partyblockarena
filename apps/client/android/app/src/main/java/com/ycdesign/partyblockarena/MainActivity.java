@@ -1,4 +1,4 @@
-package com.ycdesign.blockparty;
+package com.ycdesign.partyblockarena;
 
 import com.getcapacitor.BridgeActivity;
 

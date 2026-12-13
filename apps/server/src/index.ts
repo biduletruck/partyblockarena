@@ -15,6 +15,7 @@ import {
   listFriendRequests,
   listFriends,
   matchHistory,
+  playerRank,
   recordBestScore,
   topPlayers,
   updateUser,
@@ -52,7 +53,7 @@ let realtime: RealtimeHandle | null = null;
 
 await app.register(cors, {
   origin(origin, callback) {
-    if (!origin) return callback(null, true);
+    if (!origin || !config.isProd) return callback(null, true);
     if (config.corsOrigins.includes(origin)) return callback(null, true);
     return callback(null, false);
   },
@@ -143,6 +144,7 @@ app.post('/api/score', async (request, reply) => {
 app.get('/api/leaderboard', async (request) => {
   const raw = Number((request.query as { limit?: string }).limit ?? 20);
   const limit = Number.isFinite(raw) ? Math.max(1, Math.min(50, Math.trunc(raw))) : 20;
+  const userId = await requireUser(request.headers.authorization);
   return {
     players: topPlayers(limit).map((user) => ({
       id: user.id,
@@ -152,6 +154,7 @@ app.get('/api/leaderboard', async (request) => {
       lang: user.lang,
       bestScore: user.bestScore,
     })),
+    me: userId ? playerRank(userId) : null,
   };
 });
 
@@ -193,7 +196,38 @@ app.get('/api/friends', async (request, reply) => {
 app.get('/api/matches', async (request, reply) => {
   const userId = await requireUser(request.headers.authorization);
   if (!userId) return reply.code(401).send({ error: 'unauthorized' });
-  return { matches: matchHistory(userId, 20) };
+
+  const matches = matchHistory(userId, 20).map((match) => {
+    const isP1 = match.p1Id === userId;
+    const opponentId = isP1 ? match.p2Id : match.p1Id;
+    const opponent = getUser(opponentId);
+    const myScore = (isP1 ? match.p1Score : match.p2Score) ?? 0;
+    const opponentScore = (isP1 ? match.p2Score : match.p1Score) ?? 0;
+    const outcome =
+      match.winnerId === null ? 'draw' : match.winnerId === userId ? 'win' : 'loss';
+
+    return {
+      ...match,
+      myScore,
+      opponentScore,
+      outcome,
+      opponent: opponent
+        ? {
+            id: opponent.id,
+            code: opponent.code,
+            pseudo: opponent.pseudo,
+            avatar: opponent.avatar,
+          }
+        : {
+            id: opponentId,
+            code: '------',
+            pseudo: 'Player',
+            avatar: 0,
+          },
+    };
+  });
+
+  return { matches };
 });
 
 if (config.publicDir && existsSync(config.publicDir)) {
@@ -242,7 +276,7 @@ await app.listen({ port: config.port, host: config.host }).catch((error: unknown
 });
 
 app.log.info(
-  `Block Party server ready on http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`,
+  `Party Block Arena server ready on http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`,
 );
 
 const shutdown = async (signal: string): Promise<void> => {

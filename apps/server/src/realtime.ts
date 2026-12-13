@@ -80,7 +80,7 @@ export interface RealtimeHandle {
 
 export function createRealtime(httpServer: HttpServer): RealtimeHandle {
   const io: IO = new Server(httpServer, {
-    cors: { origin: config.corsOrigins, credentials: true },
+    cors: { origin: config.isProd ? config.corsOrigins : true, credentials: true },
     pingInterval: 20_000,
     pingTimeout: 25_000,
     maxHttpBufferSize: 256 * 1024,
@@ -271,7 +271,7 @@ export function createRealtime(httpServer: HttpServer): RealtimeHandle {
     const side = sideOf(match, userId);
     if (!side || side.ended) return;
 
-    const clean = moves
+    const clean: MatchMove[] = moves
       .slice(0, MAX_MOVES)
       .filter(
         (move) =>
@@ -284,7 +284,38 @@ export function createRealtime(httpServer: HttpServer): RealtimeHandle {
           move.x <= 7 &&
           move.y >= 0 &&
           move.y <= 7,
-      );
+      )
+      .map((move) => {
+        const sanitized: MatchMove = { slot: move.slot, x: move.x, y: move.y };
+        if (move.fever === true) sanitized.fever = true;
+        if (typeof move.bonusScore === 'number' && Number.isFinite(move.bonusScore) && move.bonusScore > 0) {
+          sanitized.bonusScore = Math.min(50, Math.trunc(move.bonusScore));
+        }
+        if (
+          typeof move.clearedStones === 'number' &&
+          Number.isFinite(move.clearedStones) &&
+          move.clearedStones > 0
+        ) {
+          sanitized.clearedStones = Math.min(2, Math.trunc(move.clearedStones));
+        }
+        if (Array.isArray(move.incomingStones) && move.incomingStones.length > 0) {
+          sanitized.incomingStones = move.incomingStones
+            .slice(0, 12)
+            .filter(
+              (cell): cell is [number, number] =>
+                Array.isArray(cell) &&
+                cell.length === 2 &&
+                Number.isInteger(cell[0]) &&
+                Number.isInteger(cell[1]) &&
+                cell[0] >= 0 &&
+                cell[0] <= 7 &&
+                cell[1] >= 0 &&
+                cell[1] <= 7,
+            );
+        }
+        if (move.comboBroken === true) sanitized.comboBroken = true;
+        return sanitized;
+      });
 
     // The replay is authoritative: the client's claimed score is only a fallback
     // when the log cannot be replayed at all (for example a corrupted payload).
@@ -530,6 +561,30 @@ export function createRealtime(httpServer: HttpServer): RealtimeHandle {
       if (opponent) {
         emitTo(opponent.userId, 'match:progress', { matchId, score, lines, combo });
       }
+    });
+
+    socket.on('match:attack', (payload) => {
+      const matchId = typeof payload?.matchId === 'string' ? payload.matchId : '';
+      const match = matches.get(matchId);
+      if (!match || match.finished) return;
+      const side = sideOf(match, userId);
+      if (!side || side.ended) return;
+
+      const rawTier = payload?.tier;
+      const tier = rawTier === 3 ? 3 : rawTier === 2 ? 2 : rawTier === 1 ? 1 : null;
+      if (!tier) return;
+
+      const opponent = match.sides.find((entry) => entry.userId !== userId);
+      if (!opponent || opponent.ended) return;
+
+      emitTo(opponent.userId, 'match:attack', {
+        matchId,
+        tier,
+        stones: tier,
+        breakCombo: tier === 2,
+        freezeSlot: tier === 3,
+        attackSeed: Math.floor(Math.random() * 0xffffffff) >>> 0,
+      });
     });
 
     socket.on('match:end', (payload) => {

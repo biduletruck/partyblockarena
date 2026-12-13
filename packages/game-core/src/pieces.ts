@@ -67,10 +67,6 @@ const BASE_SHAPES: ReadonlyArray<ReadonlyArray<string>> = [
   ['..X', '..X', 'XXX'],
   ['XXX', 'X..', 'X..'],
   ['XXX', '..X', '..X'],
-
-  // T pentomino
-  ['X..', 'XXX', 'X..'],
-  ['..X', 'XXX', '..X'],
 ];
 
 function normalize(rows: ReadonlyArray<string>): string[] {
@@ -182,6 +178,20 @@ export const PIECE_BY_ID: ReadonlyMap<string, PieceDef> = new Map(
 
 const TOTAL_WEIGHT = PIECE_DEFS.reduce((sum, def) => sum + def.weight, 0);
 
+function pickWeightedDef(
+  defs: ReadonlyArray<PieceDef>,
+  totalWeight: number,
+  rngState: number,
+): [def: PieceDef, nextState: number] {
+  const [roll, nextState] = nextRandom(rngState);
+  let cursor = roll * totalWeight;
+  for (const def of defs) {
+    cursor -= def.weight;
+    if (cursor <= 0) return [def, nextState];
+  }
+  return [defs[defs.length - 1]!, nextState];
+}
+
 export function getPieceDef(id: string): PieceDef {
   const def = PIECE_BY_ID.get(id);
   if (!def) throw new Error(`Unknown piece definition: ${id}`);
@@ -189,17 +199,34 @@ export function getPieceDef(id: string): PieceDef {
 }
 
 export function pickPieceDef(rngState: number): [def: PieceDef, nextState: number] {
-  const [roll, nextState] = nextRandom(rngState);
-  let cursor = roll * TOTAL_WEIGHT;
-  for (const def of PIECE_DEFS) {
-    cursor -= def.weight;
-    if (cursor <= 0) return [def, nextState];
-  }
-  return [PIECE_DEFS[PIECE_DEFS.length - 1]!, nextState];
+  return pickWeightedDef(PIECE_DEFS, TOTAL_WEIGHT, rngState);
 }
 
 export function generatePiece(rngState: number): [piece: Piece, nextState: number] {
   const [def, afterDef] = pickPieceDef(rngState);
+  const [color, nextState] = randomInt(afterDef, PALETTE_SIZE);
+  return [{ defId: def.id, color }, nextState];
+}
+
+const COMPACT_CACHE = new Map<number, { defs: ReadonlyArray<PieceDef>; weight: number }>();
+
+/**
+ * Draws a piece restricted to shapes with at most `maxSize` cells, keeping
+ * their original relative weights so 1x1 pieces remain rare.
+ */
+export function generateCompactPiece(
+  rngState: number,
+  maxSize = 4,
+): [piece: Piece, nextState: number] {
+  let entry = COMPACT_CACHE.get(maxSize);
+  if (!entry) {
+    const defs = PIECE_DEFS.filter((def) => def.size <= maxSize);
+    const pool = defs.length > 0 ? defs : PIECE_DEFS;
+    const weight = pool.reduce((sum, def) => sum + def.weight, 0);
+    entry = { defs: pool, weight };
+    COMPACT_CACHE.set(maxSize, entry);
+  }
+  const [def, afterDef] = pickWeightedDef(entry.defs, entry.weight, rngState);
   const [color, nextState] = randomInt(afterDef, PALETTE_SIZE);
   return [{ defId: def.id, color }, nextState];
 }

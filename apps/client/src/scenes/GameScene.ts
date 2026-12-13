@@ -1,19 +1,34 @@
 import Phaser from 'phaser';
 import {
   BOARD_SIZE,
+  STONE_CELL,
+  addStoneBlocks,
   canPlace,
+  clearStoneBlocks,
+  countFilled,
   createGame,
+  findHint,
   getPieceDef,
   place,
+  resetCombo,
+  reviveGame,
   type GameState,
   type PieceDef,
+  type ScoreBonuses,
 } from '@blockparty/game-core';
-import type { MatchResult, PublicUser } from '@blockparty/protocol';
-import { hideBanner, maybeShowInterstitial } from '../ads';
+import type { MatchAttack, MatchMove, MatchResult, PublicUser } from '@blockparty/protocol';
+import { hideBanner, maybeShowInterstitial, preloadRewardedAd, showRewardedAd } from '../ads';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
-import { t } from '../i18n';
+import { getLang, t } from '../i18n';
 import { net } from '../net/store';
+import {
+  PIECE_THEMES,
+  blockTextureKey,
+  ensureThemeTextures,
+  pickNextThemeIndex,
+  type PieceTheme,
+} from '../pieceThemes';
 import { loadSave, updateSave } from '../storage';
 import {
   ACCENT_2,
@@ -31,7 +46,7 @@ import {
   TEXT,
   W,
 } from '../theme';
-import { createLayer, drawAvatar, drawDimmer, drawPanel, makeButton } from '../ui';
+import { createLayer, drawAvatar, drawDimmer, drawPanel, makeButton, toast } from '../ui';
 
 const CELL = 76;
 const BOARD_PX = CELL * BOARD_SIZE;
@@ -84,7 +99,7 @@ export class GameScene extends Phaser.Scene {
   private blockSprites: Array<Array<Phaser.GameObjects.Image | null>> = [];
   private trayContainers: Array<Phaser.GameObjects.Container | null> = [null, null, null];
   private dragging: DragState | null = null;
-  private moveLog: Array<{ slot: number; x: number; y: number }> = [];
+  private moveLog: MatchMove[] = [];
 
   private busy = false;
   private locked = false;
@@ -94,6 +109,7 @@ export class GameScene extends Phaser.Scene {
   private bestValue!: Phaser.GameObjects.Text;
   private linesValue!: Phaser.GameObjects.Text;
   private comboBadge!: Phaser.GameObjects.Text;
+  private boostBadge: Phaser.GameObjects.Text | null = null;
 
   private duelTimerText: Phaser.GameObjects.Text | null = null;
   private duelOpponentScore: Phaser.GameObjects.Text | null = null;
@@ -107,9 +123,35 @@ export class GameScene extends Phaser.Scene {
   private resultIsFinal = false;
   private progressTimer: Phaser.Time.TimerEvent | null = null;
   private unsubscribe: (() => void) | null = null;
+  private unsubscribeAttack: (() => void) | null = null;
+
+  // 1v1 combat bonus/malus state
+  private hasShield = false;
+  private feverUntil = 0;
+  private frozenSlot: number | null = null;
+  private frozenUntil = 0;
+  private pendingIncomingStones: Array<[number, number]> = [];
+  private pendingComboBroken = false;
+  private shieldBadge: Phaser.GameObjects.Text | null = null;
+  private feverBadge: Phaser.GameObjects.Text | null = null;
+  private feverBorder: Phaser.GameObjects.Graphics | null = null;
+  private freezeOverlay: Phaser.GameObjects.Graphics | null = null;
 
   private gameOverLayer: ReturnType<typeof createLayer> | null = null;
   private pauseLayer: ReturnType<typeof createLayer> | null = null;
+  private tutorialLayer: ReturnType<typeof createLayer> | null = null;
+  private reviveLayer: ReturnType<typeof createLayer> | null = null;
+  private reviveTimerEvent: Phaser.Time.TimerEvent | null = null;
+  private reviveUsed = false;
+  private reviveWatching = false;
+
+  private hintsLeft = 3;
+  private hintButton: Phaser.GameObjects.Container | null = null;
+  private hintGraphics!: Phaser.GameObjects.Graphics;
+  private hintTween: Phaser.Tweens.Tween | null = null;
+  private hintTimer: Phaser.Time.TimerEvent | null = null;
+  private themeIndex = 0;
+  private boardGlow: Phaser.GameObjects.Image | null = null;
 
   constructor() {
     super('Game');
@@ -134,10 +176,34 @@ export class GameScene extends Phaser.Scene {
     this.resultLayer = null;
     this.gameOverLayer = null;
     this.pauseLayer = null;
+    this.tutorialLayer = null;
+    this.reviveLayer = null;
+    this.reviveTimerEvent = null;
+    this.reviveUsed = false;
+    this.reviveWatching = false;
+    this.themeIndex = 0;
+    this.boardGlow = null;
+    this.boostBadge = null;
+    ensureThemeTextures(this, this.themeIndex);
+    this.hintsLeft = 3;
+    this.hintButton = null;
+    this.hintTween = null;
+    this.hintTimer = null;
     this.duelTimerText = null;
     this.duelOpponentScore = null;
     this.duelOpponentStatus = null;
     this.duelBar = null;
+    this.hasShield = false;
+    this.feverUntil = 0;
+    this.frozenSlot = null;
+    this.frozenUntil = 0;
+    this.pendingIncomingStones = [];
+    this.pendingComboBroken = false;
+    this.shieldBadge = null;
+    this.feverBadge = null;
+    this.feverBorder = null;
+    this.freezeOverlay = null;
+    this.unsubscribeAttack = null;
     this.blockSprites = Array.from({ length: BOARD_SIZE }, () =>
       Array<Phaser.GameObjects.Image | null>(BOARD_SIZE).fill(null),
     );
@@ -150,6 +216,7 @@ export class GameScene extends Phaser.Scene {
     else this.buildHud();
 
     this.ghost = this.add.graphics().setDepth(20);
+    this.hintGraphics = this.add.graphics().setDepth(25);
     this.input.mouse?.disableContextMenu();
     this.input.on('dragstart', this.onDragStart, this);
     this.input.on('drag', this.onDrag, this);
@@ -163,6 +230,10 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeIn(220, 15, 23, 42);
 
     if (this.duel) this.startDuel();
+    else {
+      void preloadRewardedAd();
+      if (!loadSave().tutorialSeen) this.openTutorial();
+    }
 
     // Phaser keeps the previous `start()` payload when a scene is started
     // without data, which would silently replay an old duel. Clear it so a
@@ -171,11 +242,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private cleanup(): void {
+    this.clearHint();
+    this.reviveTimerEvent?.remove(false);
+    this.reviveTimerEvent = null;
     this.input.removeAllListeners();
     this.progressTimer?.remove(false);
     this.progressTimer = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
+    this.unsubscribeAttack?.();
+    this.unsubscribeAttack = null;
 
     if (this.duel && !this.duelFinished) {
       // Leaving mid-match still reports what was scored, so the opponent is not
@@ -190,10 +266,10 @@ export class GameScene extends Phaser.Scene {
     background.fillGradientStyle(0x16224a, 0x101a33, 0x090f1f, 0x090f1f, 1);
     background.fillRect(0, 0, W, H);
 
-    this.add
+    this.boardGlow = this.add
       .image(W / 2, BOARD_Y + BOARD_PX / 2, 'glow')
       .setScale(6.5)
-      .setTint(0x7cc6fe)
+      .setTint(PIECE_THEMES[this.themeIndex]!.glowTint)
       .setAlpha(0.13)
       .setBlendMode(Phaser.BlendModes.ADD);
   }
@@ -301,11 +377,23 @@ export class GameScene extends Phaser.Scene {
     this.comboBadge = this.add
       .text(W / 2, 198, '', {
         fontFamily: FONT_TITLE,
-        fontSize: '28px',
+        fontSize: '24px',
         color: HEX[2],
         fontStyle: 'bold',
         stroke: '#0b1224',
         strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+
+    this.boostBadge = this.add
+      .text(W / 2, 256, '', {
+        fontFamily: FONT_TITLE,
+        fontSize: '20px',
+        color: INK,
+        backgroundColor: '#ffd166',
+        padding: { x: 14, y: 5 },
+        fontStyle: 'bold',
       })
       .setOrigin(0.5)
       .setVisible(false);
@@ -326,8 +414,95 @@ export class GameScene extends Phaser.Scene {
       linesLabel,
       this.linesValue,
       this.comboBadge,
+      this.boostBadge,
       pauseButton,
     ]);
+
+    this.renderHintButton();
+  }
+
+  private renderHintButton(): void {
+    if (this.duel) return;
+    if (this.hintButton) {
+      this.hintButton.destroy();
+      this.hintButton = null;
+    }
+
+    const label = `${t('hint')} (${this.hintsLeft})`;
+    this.hintButton = makeButton(this, 24, 40, 148, 48, label, {
+      variant: 'ghost',
+      fontSize: 17,
+      disabled: this.hintsLeft <= 0,
+      onClick: () => {
+        if (this.hintsLeft <= 0) {
+          toast(this, t('noHintsLeft'), 1300);
+          return;
+        }
+        this.showHint(true);
+      },
+    });
+    this.hudLayer.add(this.hintButton);
+  }
+
+  private showHint(consume: boolean): void {
+    if (this.busy || this.locked || this.dragging || this.state.gameOver) return;
+    const hint = findHint(this.state);
+    if (!hint) return;
+    const piece = this.state.tray[hint.slot];
+    if (!piece) return;
+
+    this.clearHint();
+    if (consume) {
+      this.hintsLeft = Math.max(0, this.hintsLeft - 1);
+      this.renderHintButton();
+      haptic(10);
+    }
+
+    const def = getPieceDef(piece.defId);
+    this.hintGraphics.clear();
+    this.hintGraphics.setAlpha(1);
+    this.hintGraphics.fillStyle(0xffd166, 0.28);
+    this.hintGraphics.lineStyle(3, 0xffd166, 0.95);
+
+    for (const [cellX, cellY] of def.cells) {
+      const x = BOARD_X + (hint.x + cellX) * CELL + 3;
+      const y = BOARD_Y + (hint.y + cellY) * CELL + 3;
+      this.hintGraphics.fillRoundedRect(x, y, CELL - 6, CELL - 6, 12);
+      this.hintGraphics.strokeRoundedRect(x, y, CELL - 6, CELL - 6, 12);
+    }
+
+    this.hintTween = this.tweens.add({
+      targets: this.hintGraphics,
+      alpha: { from: 1, to: 0.25 },
+      duration: 460,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    const trayContainer = this.trayContainers[hint.slot];
+    if (trayContainer) {
+      const baseScale = this.trayScale(def);
+      this.tweens.add({
+        targets: trayContainer,
+        scaleX: baseScale * 1.12,
+        scaleY: baseScale * 1.12,
+        duration: 240,
+        yoyo: true,
+        repeat: 2,
+        ease: 'Sine.easeInOut',
+      });
+    }
+
+    this.hintTimer = this.time.delayedCall(3400, () => this.clearHint());
+  }
+
+  private clearHint(): void {
+    this.hintTimer?.remove(false);
+    this.hintTimer = null;
+    this.hintTween?.stop();
+    this.hintTween = null;
+    this.hintGraphics?.clear();
   }
 
   private buildDuelHud(): void {
@@ -441,6 +616,45 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5, 0);
 
+    this.shieldBadge = this.add
+      .text(44, 122, `🛡 ${t('duelShield')}`, {
+        fontFamily: FONT_TITLE,
+        fontSize: '16px',
+        color: INK,
+        backgroundColor: '#8ae1c1',
+        padding: { x: 10, y: 5 },
+        fontStyle: 'bold',
+      })
+      .setOrigin(0, 0)
+      .setVisible(false);
+
+    this.feverBadge = this.add
+      .text(W - 44, 122, `🔥 ${t('duelFever')}`, {
+        fontFamily: FONT_TITLE,
+        fontSize: '16px',
+        color: INK,
+        backgroundColor: '#ffd166',
+        padding: { x: 10, y: 5 },
+        fontStyle: 'bold',
+      })
+      .setOrigin(1, 0)
+      .setVisible(false);
+
+    this.feverBorder = this.add.graphics().setDepth(24);
+    this.freezeOverlay = this.add.graphics().setDepth(45);
+
+    this.boostBadge = this.add
+      .text(W / 2, 256, '', {
+        fontFamily: FONT_TITLE,
+        fontSize: '20px',
+        color: INK,
+        backgroundColor: '#ffd166',
+        padding: { x: 14, y: 5 },
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+
     this.hudLayer.add([
       meAvatar,
       meName,
@@ -455,6 +669,9 @@ export class GameScene extends Phaser.Scene {
       linesLabel,
       this.linesValue,
       this.comboBadge,
+      this.shieldBadge,
+      this.feverBadge,
+      this.boostBadge,
     ]);
 
     this.drawDuelBar();
@@ -507,6 +724,11 @@ export class GameScene extends Phaser.Scene {
         if (!this.duelFinished) this.finishDuel(result);
         else if (!this.resultIsFinal) this.showFinalResult(result);
       }
+    });
+
+    this.unsubscribeAttack = net.onMatchAttack((attack) => {
+      if (attack.matchId !== this.duel?.matchId || this.duelFinished) return;
+      this.handleIncomingAttack(attack);
     });
 
     const countdown = this.add
@@ -707,6 +929,131 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (remaining <= 0) this.finishDuel();
+    this.updateDuelEffects(now);
+  }
+
+  private updateDuelEffects(now: number): void {
+    this.shieldBadge?.setVisible(this.hasShield);
+
+    const feverLeft = this.feverUntil - now;
+    if (feverLeft > 0) {
+      this.feverBadge
+        ?.setText(`🔥 ${t('duelFever')} ${Math.ceil(feverLeft / 1000)}s`)
+        .setVisible(true);
+      if (this.feverBorder) {
+        const pulse = 0.55 + 0.35 * Math.sin(now / 140);
+        this.feverBorder.clear();
+        this.feverBorder.lineStyle(5, 0xffd166, pulse);
+        this.feverBorder.strokeRoundedRect(BOARD_X - 12, BOARD_Y - 12, BOARD_PX + 24, BOARD_PX + 24, 30);
+      }
+    } else {
+      this.feverBadge?.setVisible(false);
+      this.feverBorder?.clear();
+    }
+
+    if (this.frozenSlot !== null) {
+      const freezeLeft = this.frozenUntil - now;
+      if (freezeLeft <= 0 || !this.state.tray[this.frozenSlot]) {
+        this.frozenSlot = null;
+        this.frozenUntil = 0;
+        this.freezeOverlay?.clear();
+      } else if (this.freezeOverlay) {
+        const sx = TRAY_X + this.frozenSlot * (TRAY_SLOT + TRAY_GAP);
+        this.freezeOverlay.clear();
+        this.freezeOverlay.fillStyle(0x7cc6fe, 0.28);
+        this.freezeOverlay.fillRoundedRect(sx, TRAY_Y, TRAY_SLOT, TRAY_SLOT, 26);
+        this.freezeOverlay.lineStyle(4, 0x7cc6fe, 0.92);
+        this.freezeOverlay.strokeRoundedRect(sx, TRAY_Y, TRAY_SLOT, TRAY_SLOT, 26);
+      }
+    }
+  }
+
+  private handleIncomingAttack(attack: MatchAttack): void {
+    if (this.hasShield) {
+      this.hasShield = false;
+      this.shieldBadge?.setVisible(false);
+      sfx.button();
+      haptic(14);
+      this.showDuelBanner(`🛡 ${t('duelShieldBlocked')}`, '#8ae1c1');
+      return;
+    }
+
+    const messages: string[] = [];
+
+    if (attack.stones > 0) {
+      const applied = addStoneBlocks(this.state, attack.stones, attack.attackSeed);
+      this.state = applied.state;
+      if (applied.added.length > 0) {
+        this.pendingIncomingStones.push(...applied.added);
+        this.syncBoard(true);
+        messages.push(t('duelStonesIncoming', { n: applied.added.length }));
+      }
+    }
+
+    if (attack.breakCombo && this.state.combo > 0) {
+      this.state = resetCombo(this.state);
+      this.pendingComboBroken = true;
+      this.updateHud(0, false);
+      messages.push(t('duelComboBroken'));
+    }
+
+    if (attack.freezeSlot) {
+      const occupiedSlots = [0, 1, 2].filter(
+        (s) => this.state.tray[s] !== null && this.dragging?.slot !== s,
+      );
+      if (occupiedSlots.length > 0) {
+        this.frozenSlot = occupiedSlots[attack.attackSeed % occupiedSlots.length]!;
+        this.frozenUntil = Date.now() + 5000;
+        messages.push(t('duelSlotFrozen'));
+      }
+    }
+
+    if (messages.length > 0) {
+      sfx.error();
+      haptic(35);
+      this.cameras.main.shake(180, 0.008);
+      this.showDuelBanner(messages.join(' · '), '#ff8e9e');
+    }
+
+    if (this.state.gameOver && !this.duelFinished) {
+      this.time.delayedCall(500, () => this.finishDuel());
+    }
+  }
+
+  private showDuelBanner(message: string, color: string): void {
+    const label = this.add
+      .text(W / 2, BOARD_Y + 46, message, {
+        fontFamily: FONT_TITLE,
+        fontSize: '26px',
+        color,
+        backgroundColor: '#0b1224cc',
+        padding: { x: 18, y: 8 },
+        fontStyle: 'bold',
+        stroke: '#0b1224',
+        strokeThickness: 4,
+      })
+      .setOrigin(0.5)
+      .setDepth(85)
+      .setScale(0.75);
+
+    this.tweens.add({
+      targets: label,
+      scale: 1,
+      y: BOARD_Y + 24,
+      duration: 200,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(1100, () => {
+          this.tweens.add({
+            targets: label,
+            alpha: 0,
+            y: BOARD_Y - 12,
+            duration: 280,
+            onComplete: () => label.destroy(),
+          });
+        });
+      },
+    });
   }
 
   // ---------------------------------------------------------------- board
@@ -728,9 +1075,12 @@ export class GameScene extends Phaser.Scene {
         const centerX = BOARD_X + x * CELL + CELL / 2;
         const centerY = BOARD_Y + y * CELL + CELL / 2;
 
+        const texture =
+          value === STONE_CELL ? 'block-stone' : blockTextureKey(this.themeIndex, value);
+
         if (!existing) {
           const image = this.add
-            .image(centerX, centerY, `block-${value}`)
+            .image(centerX, centerY, texture)
             .setDisplaySize(CELL - 6, CELL - 6);
           this.boardLayer.add(image);
           this.blockSprites[y]![x] = image;
@@ -748,7 +1098,6 @@ export class GameScene extends Phaser.Scene {
             });
           }
         } else {
-          const texture = `block-${value}`;
           if (existing.texture.key !== texture) existing.setTexture(texture);
           existing.setDisplaySize(CELL - 6, CELL - 6);
         }
@@ -775,7 +1124,11 @@ export class GameScene extends Phaser.Scene {
 
     for (const [cellX, cellY] of def.cells) {
       const block = this.add
-        .image(cellX * CELL + CELL / 2, cellY * CELL + CELL / 2, `block-${piece.color}`)
+        .image(
+          cellX * CELL + CELL / 2,
+          cellY * CELL + CELL / 2,
+          blockTextureKey(this.themeIndex, piece.color),
+        )
         .setDisplaySize(CELL - 6, CELL - 6);
       container.add(block);
     }
@@ -807,8 +1160,11 @@ export class GameScene extends Phaser.Scene {
         .setScale(animate ? 0 : scale)
         .setDepth(30)
         .setData('slot', slot);
+      const slotX = TRAY_X + slot * (TRAY_SLOT + TRAY_GAP);
+      const hitX = (slotX - position.x) / scale + (def.w * CELL) / 2;
+      const hitY = (TRAY_Y - position.y) / scale + (def.h * CELL) / 2;
       container.setInteractive(
-        new Phaser.Geom.Rectangle(0, 0, def.w * CELL, def.h * CELL),
+        new Phaser.Geom.Rectangle(hitX, hitY, TRAY_SLOT / scale, TRAY_SLOT / scale),
         Phaser.Geom.Rectangle.Contains,
       );
       this.input.setDraggable(container);
@@ -831,11 +1187,17 @@ export class GameScene extends Phaser.Scene {
 
     const slot = object.getData('slot') as number | undefined;
     if (slot === undefined) return;
+    if (this.frozenSlot === slot && Date.now() < this.frozenUntil) {
+      sfx.error();
+      haptic(14);
+      return;
+    }
 
     const piece = this.state.tray[slot];
     if (!piece) return;
 
     const container = object as Phaser.GameObjects.Container;
+    this.clearHint();
     this.dragging = { slot, container, def: getPieceDef(piece.defId) };
     container.setDepth(40);
     container.setScale(1);
@@ -942,7 +1304,10 @@ export class GameScene extends Phaser.Scene {
     container: Phaser.GameObjects.Container,
   ): void {
     const before = this.state;
-    const result = place(this.state, slot, gridX, gridY);
+    const isFever = Boolean(this.duel) && Date.now() < this.feverUntil;
+    const result = place(this.state, slot, gridX, gridY, {
+      scoreMultiplier: isFever ? 2 : 1,
+    });
 
     if (!result.ok) {
       this.returnToSlot(slot, container);
@@ -952,21 +1317,84 @@ export class GameScene extends Phaser.Scene {
 
     this.busy = true;
     this.state = result.state;
-    this.moveLog.push({ slot, x: gridX, y: gridY });
+
+    const moveRecord: MatchMove = { slot, x: gridX, y: gridY };
+    if (isFever) moveRecord.fever = true;
+    if (this.pendingIncomingStones.length > 0) {
+      moveRecord.incomingStones = this.pendingIncomingStones.splice(0);
+    }
+    if (this.pendingComboBroken) {
+      moveRecord.comboBroken = true;
+      this.pendingComboBroken = false;
+    }
+
+    let totalPoints = result.points;
+
+    // 1v1 Proposition 3 bonuses & attacks on 2+ lines (or combo >= 4)
+    if (this.duel && !this.duelFinished) {
+      const lines = result.cleared.lines;
+      const tier =
+        lines >= 4 || (lines > 0 && result.combo >= 4)
+          ? 3
+          : lines === 3
+            ? 2
+            : lines === 2
+              ? 1
+              : null;
+
+      if (tier === 1) {
+        const cleaned = clearStoneBlocks(this.state, 1);
+        if (cleaned.removed.length > 0) {
+          this.state = cleaned.state;
+          moveRecord.clearedStones = cleaned.removed.length;
+          this.showDuelBanner(t('duelStoneCleared'), '#8ae1c1');
+        } else {
+          this.state = { ...this.state, score: this.state.score + 50 };
+          moveRecord.bonusScore = 50;
+          totalPoints += 50;
+          this.showDuelBanner(t('duelBonus50'), '#ffd166');
+        }
+        net.sendAttack(this.duel.matchId, 1);
+      } else if (tier === 2) {
+        this.hasShield = true;
+        this.shieldBadge?.setVisible(true);
+        this.showDuelBanner(`🛡 ${t('duelShield')} !`, '#8ae1c1');
+        net.sendAttack(this.duel.matchId, 2);
+      } else if (tier === 3) {
+        this.feverUntil = Date.now() + 8000;
+        this.showDuelBanner(`🔥 ${t('duelFever')} !`, '#ffd166');
+        net.sendAttack(this.duel.matchId, 3);
+      }
+    }
+
+    const clearColors = PIECE_THEMES[this.themeIndex]!.colors;
+    const isPerfectClear = result.cleared.lines > 0 && countFilled(this.state.board) === 0;
+    let celebratedTheme: PieceTheme | null = null;
+    if (isPerfectClear) {
+      this.themeIndex = pickNextThemeIndex(this.themeIndex);
+      ensureThemeTextures(this, this.themeIndex);
+      celebratedTheme = PIECE_THEMES[this.themeIndex]!;
+      this.boardGlow?.setTint(celebratedTheme.glowTint);
+    }
+
+    this.moveLog.push(moveRecord);
     container.destroy();
     this.trayContainers[slot] = null;
 
     this.syncBoard(true);
-    this.spawnClearFx(before, result.cleared.cells);
+    this.spawnClearFx(before, result.cleared.cells, clearColors);
     this.syncTray(true);
-    this.updateHud(result.points, true);
+    this.updateHud(totalPoints, true);
 
-    if (result.cleared.lines > 0) {
+    if (celebratedTheme) {
+      this.triggerPerfectClearCelebration(celebratedTheme);
+    } else if (result.cleared.lines > 0) {
       sfx.clear(result.cleared.lines);
       if (result.combo > 1) sfx.combo(result.combo);
       haptic(24);
       this.cameras.main.shake(120, 0.004);
       this.showCombo(result.combo, result.cleared.lines);
+      this.showScoreBonuses(result.bonuses);
     } else {
       sfx.place();
       haptic(8);
@@ -977,6 +1405,8 @@ export class GameScene extends Phaser.Scene {
     if (result.gameOver) {
       if (this.duel) {
         this.time.delayedCall(500, () => this.finishDuel());
+      } else if (!this.reviveUsed) {
+        this.time.delayedCall(600, () => this.openReviveOffer());
       } else {
         this.time.delayedCall(700, () => this.showGameOver());
       }
@@ -990,12 +1420,13 @@ export class GameScene extends Phaser.Scene {
   private spawnClearFx(
     before: GameState,
     cells: ReadonlyArray<readonly [number, number]>,
+    palette: readonly number[] = PIECE_THEMES[this.themeIndex]!.colors,
   ): void {
     for (const [x, y] of cells) {
       const color = before.board[y]?.[x];
       if (color === null || color === undefined) continue;
 
-      const tint = COLORS[color % COLORS.length]!;
+      const tint = color === STONE_CELL ? 0x94a3b8 : palette[color % palette.length]!;
       const centerX = BOARD_X + x * CELL + CELL / 2;
       const centerY = BOARD_Y + y * CELL + CELL / 2;
 
@@ -1018,6 +1449,164 @@ export class GameScene extends Phaser.Scene {
         });
       }
     }
+  }
+
+  private triggerPerfectClearCelebration(theme: PieceTheme): void {
+    sfx.celebrate();
+    haptic(45);
+    this.cameras.main.shake(200, 0.008);
+
+    const flash = this.add
+      .rectangle(BOARD_X + BOARD_PX / 2, BOARD_Y + BOARD_PX / 2, BOARD_PX + 24, BOARD_PX + 24, 0xffffff, 0.48)
+      .setDepth(72);
+    this.tweens.add({
+      targets: flash,
+      alpha: 0,
+      duration: 380,
+      ease: 'Cubic.easeOut',
+      onComplete: () => flash.destroy(),
+    });
+
+    const confettiColors = [...theme.colors, 0xffd166, 0xffffff];
+    const textures = ['confetti-rect', 'confetti-ribbon', 'particle'] as const;
+    const origins: ReadonlyArray<[number, number]> = [
+      [W / 2, BOARD_Y + BOARD_PX / 2],
+      [BOARD_X + 60, BOARD_Y + BOARD_PX * 0.65],
+      [BOARD_X + BOARD_PX - 60, BOARD_Y + BOARD_PX * 0.65],
+    ];
+
+    for (let i = 0; i < 72; i++) {
+      const [ox, oy] = origins[i % origins.length]!;
+      const tex = textures[i % textures.length]!;
+      const tint = confettiColors[i % confettiColors.length]!;
+      const angle = Phaser.Math.FloatBetween(-Math.PI * 0.92, -Math.PI * 0.08);
+      const dist = Phaser.Math.Between(140, 390);
+      const peakX = Phaser.Math.Clamp(ox + Math.cos(angle) * dist, 24, W - 24);
+      const peakY = Math.max(80, oy + Math.sin(angle) * dist);
+      const endX = Phaser.Math.Clamp(peakX + Phaser.Math.Between(-90, 90), 16, W - 16);
+      const endY = peakY + Phaser.Math.Between(240, 560);
+
+      const piece = this.add
+        .image(ox, oy, tex)
+        .setTint(tint)
+        .setDepth(82)
+        .setScale(Phaser.Math.FloatBetween(0.7, 1.35))
+        .setAngle(Phaser.Math.Between(0, 360));
+
+      this.tweens.add({
+        targets: piece,
+        x: peakX,
+        y: peakY,
+        angle: piece.angle + Phaser.Math.Between(-180, 180),
+        duration: Phaser.Math.Between(260, 420),
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          this.tweens.add({
+            targets: piece,
+            x: endX,
+            y: endY,
+            angle: piece.angle + Phaser.Math.Between(-360, 360),
+            alpha: 0,
+            duration: Phaser.Math.Between(650, 1050),
+            ease: 'Quad.easeIn',
+            onComplete: () => piece.destroy(),
+          });
+        },
+      });
+    }
+
+    const centerY = BOARD_Y + BOARD_PX / 2 - 18;
+    const headline = this.add
+      .text(W / 2, centerY, t('perfectClear'), {
+        fontFamily: FONT_TITLE,
+        fontSize: '50px',
+        color: '#FFD166',
+        fontStyle: 'bold',
+        stroke: '#0b1224',
+        strokeThickness: 10,
+      })
+      .setOrigin(0.5)
+      .setDepth(86)
+      .setScale(0.5)
+      .setAlpha(0);
+
+    const themeName = theme.name[getLang()];
+    const subline = this.add
+      .text(W / 2, centerY + 60, `${t('newTheme', { name: themeName })}  ·  ${t('bonusPerfectClear')}`, {
+        fontFamily: FONT_TITLE,
+        fontSize: '21px',
+        color: INK,
+        backgroundColor: '#8ae1c1',
+        padding: { x: 16, y: 7 },
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(86)
+      .setScale(0.6)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: [headline, subline],
+      scale: 1.05,
+      alpha: 1,
+      duration: 240,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.time.delayedCall(1250, () => {
+          this.tweens.add({
+            targets: [headline, subline],
+            alpha: 0,
+            y: '-=36',
+            duration: 380,
+            onComplete: () => {
+              headline.destroy();
+              subline.destroy();
+            },
+          });
+        });
+      },
+    });
+  }
+
+  private showScoreBonuses(bonuses: ScoreBonuses): void {
+    const tags: string[] = [];
+    if (bonuses.cross) tags.push(t('bonusCross'));
+    if (bonuses.clutch) tags.push(t('bonusClutch'));
+    if (bonuses.traySweep) tags.push(t('bonusTraySweep'));
+    if (bonuses.perfectBoostApplied) tags.push('⚡ ×5');
+    if (tags.length === 0) return;
+
+    const label = this.add
+      .text(W / 2, BOARD_Y + BOARD_PX / 2 + 54, tags.join('  ·  '), {
+        fontFamily: FONT_TITLE,
+        fontSize: '21px',
+        color: INK,
+        backgroundColor: '#ffd166',
+        padding: { x: 14, y: 6 },
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(81)
+      .setScale(0.7)
+      .setAlpha(0);
+
+    this.tweens.add({
+      targets: label,
+      scale: 1,
+      alpha: 1,
+      duration: 180,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: label,
+          alpha: 0,
+          y: label.y - 26,
+          duration: 380,
+          delay: 420,
+          onComplete: () => label.destroy(),
+        });
+      },
+    });
   }
 
   private showCombo(combo: number, lines: number): void {
@@ -1077,11 +1666,29 @@ export class GameScene extends Phaser.Scene {
       this.scoreText.setText(String(target));
     }
 
-    this.linesValue.setText(String(this.state.lines));
+    const level = 1 + Math.floor(this.state.lines / 20);
+    this.linesValue.setText(
+      !this.duel && level > 1
+        ? `${this.state.lines} · ${t('levelBadge', { n: level })}`
+        : String(this.state.lines),
+    );
     if (this.bestValue) this.bestValue.setText(String(Math.max(loadSave().best, target)));
 
+    if (this.boostBadge) {
+      if (this.state.perfectClearBoost > 0) {
+        this.boostBadge
+          .setText(t('boostBadge', { n: this.state.perfectClearBoost }))
+          .setVisible(true);
+      } else {
+        this.boostBadge.setVisible(false);
+      }
+    }
+
     if (this.state.combo > 1) {
-      this.comboBadge.setText(`x${this.state.combo}`).setVisible(true);
+      const dots =
+        '●'.repeat(Math.max(0, this.state.comboMovesLeft)) +
+        '○'.repeat(Math.max(0, 3 - this.state.comboMovesLeft));
+      this.comboBadge.setText(`×${this.state.combo} ${dots}`).setVisible(true);
       this.tweens.add({
         targets: this.comboBadge,
         scaleX: { from: 0.7, to: 1 },
@@ -1161,6 +1768,210 @@ export class GameScene extends Phaser.Scene {
     this.pauseLayer?.destroy();
     this.pauseLayer = null;
     this.busy = false;
+  }
+
+  private openTutorial(): void {
+    if (this.tutorialLayer) return;
+    this.busy = true;
+
+    const layer = createLayer(this, 920);
+    const dim = drawDimmer(this, 0.74);
+    const panel = drawPanel(this, 64, 300, 592, 620, { radius: 34 });
+
+    const title = this.add
+      .text(W / 2, 348, t('tutorialTitle'), {
+        fontFamily: FONT_TITLE,
+        fontSize: '42px',
+        color: ACCENT_2_HEX,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5, 0);
+
+    const steps = [t('tutorialStep1'), t('tutorialStep2'), t('tutorialStep3')];
+    const items: Phaser.GameObjects.GameObject[] = [dim, panel, title];
+
+    let y = 434;
+    for (const line of steps) {
+      const card = drawPanel(this, 96, y, 528, 96, { fill: 0x141d36, radius: 22 });
+      const text = this.add
+        .text(W / 2, y + 48, line, {
+          fontFamily: FONT_BODY,
+          fontSize: '21px',
+          color: TEXT,
+          align: 'center',
+          wordWrap: { width: 484 },
+        })
+        .setOrigin(0.5);
+      items.push(card, text);
+      y += 112;
+    }
+
+    const start = makeButton(this, W / 2 - 190, 796, 380, 84, t('tutorialStart'), {
+      fontSize: 30,
+      onClick: () => {
+        updateSave({ tutorialSeen: true });
+        this.tutorialLayer?.destroy();
+        this.tutorialLayer = null;
+        this.busy = false;
+        this.showHint(false);
+      },
+    });
+
+    items.push(start);
+    layer.add(items);
+    this.tutorialLayer = layer;
+  }
+
+  private openReviveOffer(): void {
+    if (this.reviveLayer || this.gameOverLayer || this.reviveUsed) return;
+
+    this.busy = true;
+    this.reviveWatching = false;
+
+    const layer = createLayer(this, 900);
+    const dim = drawDimmer(this, 0.74);
+    const panel = drawPanel(this, 70, 310, 580, 620, { radius: 34 });
+
+    const title = this.add
+      .text(W / 2, 358, t('reviveTitle'), {
+        fontFamily: FONT_TITLE,
+        fontSize: '42px',
+        color: ACCENT_2_HEX,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5, 0);
+
+    const subtitle = this.add
+      .text(W / 2, 422, t('reviveSubtitle'), {
+        fontFamily: FONT_BODY,
+        fontSize: '21px',
+        color: MUTED,
+        align: 'center',
+        wordWrap: { width: 470 },
+      })
+      .setOrigin(0.5, 0);
+
+    const countdownText = this.add
+      .text(W / 2, 520, '5', {
+        fontFamily: FONT_TITLE,
+        fontSize: '84px',
+        color: TEXT,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5);
+
+    const barW = 420;
+    const barH = 14;
+    const barX = (W - barW) / 2;
+    const barY = 588;
+    const barTrack = this.add.graphics();
+    barTrack.fillStyle(0x141d36, 1);
+    barTrack.fillRoundedRect(barX, barY, barW, barH, 7);
+
+    const barFill = this.add.graphics();
+    const drawBar = (ratio: number): void => {
+      barFill.clear();
+      const clamped = Math.max(0, Math.min(1, ratio));
+      if (clamped <= 0) return;
+      barFill.fillStyle(ACCENT_2, 1);
+      barFill.fillRoundedRect(barX, barY, Math.max(12, barW * clamped), barH, 7);
+    };
+    drawBar(1);
+
+    const statusText = this.add
+      .text(W / 2, 628, '', {
+        fontFamily: FONT_BODY,
+        fontSize: '19px',
+        color: MUTED,
+      })
+      .setOrigin(0.5, 0);
+
+    const watchButton = makeButton(this, W / 2 - 200, 672, 400, 92, t('reviveWatch'), {
+      fontSize: 28,
+      onClick: () => {
+        if (this.reviveWatching) return;
+        this.reviveWatching = true;
+        this.reviveTimerEvent?.remove(false);
+        this.reviveTimerEvent = null;
+        watchButton.setAlpha(0.55);
+        skipButton.setAlpha(0.4);
+        statusText.setText(t('reviveLoading'));
+
+        void (async () => {
+          const ok = await showRewardedAd();
+          if (!this.scene.isActive()) return;
+
+          this.reviveWatching = false;
+          this.reviveLayer?.destroy();
+          this.reviveLayer = null;
+
+          if (ok) {
+            this.reviveUsed = true;
+            const before = this.state;
+            const revived = reviveGame(this.state);
+            this.state = revived.state;
+            this.syncBoard(true);
+            this.spawnClearFx(before, revived.clearedCells);
+            this.syncTray(true);
+            this.updateHud(0, false);
+            sfx.win();
+            haptic(30);
+            this.showDuelBanner(t('reviveGranted'), '#8ae1c1');
+            this.busy = false;
+          } else {
+            toast(this, t('reviveFailed'));
+            this.showGameOver();
+          }
+        })();
+      },
+    });
+
+    const skipButton = makeButton(this, W / 2 - 150, 790, 300, 74, t('reviveSkip'), {
+      variant: 'ghost',
+      fontSize: 22,
+      onClick: () => {
+        if (this.reviveWatching) return;
+        this.closeReviveAndGameOver();
+      },
+    });
+
+    layer.add([
+      dim,
+      panel,
+      title,
+      subtitle,
+      countdownText,
+      barTrack,
+      barFill,
+      statusText,
+      watchButton,
+      skipButton,
+    ]);
+    this.reviveLayer = layer;
+
+    const totalMs = 5000;
+    const startedAt = Date.now();
+    this.reviveTimerEvent = this.time.addEvent({
+      delay: 50,
+      loop: true,
+      callback: () => {
+        if (this.reviveWatching) return;
+        const leftMs = Math.max(0, totalMs - (Date.now() - startedAt));
+        countdownText.setText(String(Math.max(1, Math.ceil(leftMs / 1000))));
+        drawBar(leftMs / totalMs);
+        if (leftMs <= 0) {
+          this.closeReviveAndGameOver();
+        }
+      },
+    });
+  }
+
+  private closeReviveAndGameOver(): void {
+    this.reviveTimerEvent?.remove(false);
+    this.reviveTimerEvent = null;
+    this.reviveLayer?.destroy();
+    this.reviveLayer = null;
+    this.showGameOver();
   }
 
   private showGameOver(): void {

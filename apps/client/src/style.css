@@ -3,17 +3,12 @@
 }
 
 html,
-body,
-#app {
-  height: 100%;
-}
-
-html,
 body {
+  height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: #070b16;
+  background: #070b16 radial-gradient(120% 80% at 50% 0%, #14204a 0%, #070b16 62%);
 }
 
 body {
@@ -24,9 +19,12 @@ body {
 
 #app {
   position: fixed;
-  inset: 0;
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: env(safe-area-inset-left, 0px);
+  height: auto;
   overflow: hidden;
-  background: radial-gradient(120% 80% at 50% 0%, #14204a 0%, #070b16 62%);
 }
 
 canvas {
@@ -43,7 +41,8 @@ canvas {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
   background: rgba(4, 8, 18, 0.72);
   backdrop-filter: blur(6px);
   animation: bp-fade 140ms ease-out;

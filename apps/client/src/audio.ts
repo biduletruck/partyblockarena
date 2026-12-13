@@ -94,6 +94,12 @@ class Sfx {
     });
   }
 
+  celebrate(): void {
+    [523, 659, 784, 1047, 1319].forEach((frequency, index) => {
+      this.tone(frequency, 0.18, 'triangle', 0.055, index * 0.075);
+    });
+  }
+
   button(): void {
     this.tone(660, 0.05, 'sine', 0.03);
   }

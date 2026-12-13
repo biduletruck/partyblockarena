@@ -10,6 +10,7 @@ export interface SaveData {
   deviceId: string;
   pseudo: string;
   avatar: number;
+  tutorialSeen: boolean;
 }
 
 const KEY = 'blockparty.save.v1';
@@ -29,6 +30,7 @@ function defaults(): SaveData {
     deviceId: '',
     pseudo: '',
     avatar: 0,
+    tutorialSeen: false,
   };
 }
 

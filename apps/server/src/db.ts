@@ -300,6 +300,22 @@ export function topPlayers(limit = 20): UserRecord[] {
   return rows.map(toRecord);
 }
 
+export function playerRank(userId: string): { rank: number | null; bestScore: number } | null {
+  const user = getUser(userId);
+  if (!user) return null;
+  if (user.bestScore <= 0) return { rank: null, bestScore: 0 };
+
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) as ahead FROM users
+       WHERE best_score > ?
+          OR (best_score = ? AND last_seen_at < ?)`,
+    )
+    .get(user.bestScore, user.bestScore, user.lastSeenAt) as unknown as { ahead: number };
+
+  return { rank: Number(row.ahead) + 1, bestScore: user.bestScore };
+}
+
 export function listFriends(userId: string): UserRecord[] {
   const rows = getDb()
     .prepare(

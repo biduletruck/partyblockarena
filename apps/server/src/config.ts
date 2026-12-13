@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 
 function num(value: string | undefined, fallback: number): number {
@@ -27,7 +26,7 @@ function resolveSecret(): string {
   if (isProd) {
     throw new Error('JWT_SECRET must be set to at least 16 characters in production.');
   }
-  return randomBytes(32).toString('hex');
+  return 'partyblockarena-dev-secret-local-only';
 }
 
 export const config = {
@@ -44,6 +43,7 @@ export const config = {
     'http://localhost:4173',
     'capacitor://localhost',
     'https://localhost',
+    'http://localhost',
   ]),
   inviteTtlMs: num(process.env.INVITE_TTL_MS, 60_000),
   matchDurationMs: num(process.env.MATCH_DURATION_MS, 90_000),

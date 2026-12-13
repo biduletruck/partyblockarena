@@ -2,8 +2,10 @@ export const BOARD_SIZE = 8;
 export const TRAY_SIZE = 3;
 export const PALETTE_SIZE = 8;
 export const STATE_VERSION = 1;
+/** Sentinel cell value for garbage/stone blocks sent in 1v1 duels. */
+export const STONE_CELL = -1;
 
-/** A board cell holds a palette index, or null when empty. */
+/** A board cell holds a palette index (0..7), STONE_CELL (-1), or null when empty. */
 export type Cell = number | null;
 export type Board = Cell[][];
 
@@ -37,12 +39,28 @@ export interface GameState {
   lines: number;
   combo: number;
   maxCombo: number;
+  /** Remaining moves without a line clear before the combo resets (max 3). */
+  comboMovesLeft: number;
+  /** Number of pieces in the current tray of 3 that cleared at least one line. */
+  trayClears: number;
+  /** Remaining line-clear moves that receive the x5 Perfect Clear boost. */
+  perfectClearBoost: number;
   moves: number;
   pieces: number;
   seed: number;
   /** Mutable PRNG state, serialized with the game so runs are reproducible. */
   rngState: number;
   gameOver: boolean;
+}
+
+export interface ScoreBonuses {
+  cross: boolean;
+  clutch: boolean;
+  traySweep: boolean;
+  perfectClear: boolean;
+  perfectBoostApplied: boolean;
+  multiplier: number;
+  level: number;
 }
 
 export interface ClearInfo {
@@ -62,6 +80,7 @@ export type PlaceResult =
       cleared: ClearInfo;
       points: number;
       combo: number;
+      bonuses: ScoreBonuses;
       refilled: boolean;
       gameOver: boolean;
     }

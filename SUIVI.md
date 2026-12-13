@@ -1,7 +1,7 @@
-# Block Party — Suivi de projet
+# Party Block Arena — Suivi de projet
 
 > Dernière mise à jour : **29/11/2026** · Version **0.1.0** · Dépôt local : `D:\laragon\www\block`
-> Application Android : `com.ycdesign.blockparty` · Domaine : `ycdesign.fr`
+> Application Android : `com.ycdesign.partyblockarena` · Domaine : `ycdesign.fr`
 
 ## 1. En bref
 
@@ -97,10 +97,12 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 | --- | --- |
 | Plateau | 8×8 |
 | Tray | 3 pièces, pas de rotation |
-| Refill | après les 3 pièces, 16 tentatives pour garantir une pièce posable |
+| Refill | après les 3 pièces, tirage solvable (24 essais standard + 12 compacts ≤ 4 cases) garantissant une séquence valide quand le plateau le permet |
 | Points de pose | taille de la pièce |
-| Lignes | `(lignes×100 + (lignes-1)×50) × (1 + 0,5×(combo-1))` |
-| Combo | enchaînement de coups qui effacent, plafonné à 10 |
+| Lignes | `100 / 300 / 600 / 1000 / 1500+` × multiplicateurs (plafonnés à ×10) |
+| Combo | enchaînement plafonné à 10, persiste jusqu'à 3 coups sans effacement (`1 + 0,5×(combo-1)`) |
+| Bonus spéciaux | Croix `+150`, Sauvetage `×1,5` (≥ 75 % plein), Lot parfait 3/3 `+200`, Palier `+10 %` / 20 lignes |
+| Plateau vidé | `+500 pts` + multiplicateur `×5` sur les 2 prochains effacements + thème aléatoire |
 | Duel | 90 s, décompte 4 s, tolérance 8 s, seed partagée |
 | Validation | le serveur rejoue les coups, le score client est ignoré |
 | Abandon | déconnexion = match finalisé immédiatement |
@@ -126,9 +128,10 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [x] Pause, rejouer, retour menu, écran de fin + record
 - [x] Sons et vibrations (désactivables)
 - [x] Score local + envoi au serveur (`POST /api/score`)
-- [ ] Bouton « indice » dans l'UI (la fonction `findHint` existe déjà)
-- [ ] Écran classement (l'API `GET /api/leaderboard` existe)
-- [ ] Tutoriel guidé au premier lancement
+- [x] Bouton « indice » dans l'UI (3 par partie en solo, `findHint`)
+- [x] Écran classement (top 20 + rang du joueur via `GET /api/leaderboard`)
+- [x] Tutoriel guidé au premier lancement (+ 1er coup guidé gratuit)
+- [x] 10 thèmes de pièces distincts avec rotation aléatoire et explosion de cotillons au plateau vidé
 - [ ] Pièces « spéciales » / objectifs (hors MVP)
 
 ### 5.3 Client 1v1 — ✅ fonctionnel (reste des finitions)
@@ -142,8 +145,8 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [x] Duel : décompte, chrono, score adverse, barres de progression
 - [x] Écran de résultat Victoire / Défaite / Égalité / « en attente »
 - [x] Revanche
-- [ ] Suppression d'un ami depuis l'UI (l'événement serveur existe)
-- [ ] Historique des matchs (l'API existe)
+- [x] Suppression d'un ami depuis l'UI (bouton `×` + modale de confirmation)
+- [x] Historique des matchs (onglet Historique via `GET /api/matches` enrichi)
 - [ ] Reprise de partie après coupure réseau (aujourd'hui : match finalisé)
 
 ### 5.4 Serveur / temps réel — ✅ solide
@@ -175,9 +178,9 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [x] `APPLICATION_ID` de test dans le manifeste Android
 - [x] Permissions `INTERNET` + `AD_ID`
 - [ ] **Créer le compte AdMob** et les unités de pub
-- [ ] Remplacer `VITE_ADMOB_BANNER`, `VITE_ADMOB_INTERSTITIAL` et l'`APPLICATION_ID`
-- [ ] Valider le rendu sur un appareil (bannière, UMP, interstitial)
-- [ ] Option « pub récompensée » (seconde chance, indices)
+- [ ] Remplacer `VITE_ADMOB_BANNER`, `VITE_ADMOB_INTERSTITIAL`, `VITE_ADMOB_REWARDED` et l'`APPLICATION_ID`
+- [ ] Valider le rendu sur un appareil (bannière, UMP, interstitial, pub récompensée)
+- [x] Option « pub récompensée » (seconde chance en solo, 1× par partie, timer 5 s)
 
 ### 5.7 Android / build — 🟡 APK debug OK
 
@@ -198,7 +201,7 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [x] Splash 2732×2732
 - [ ] Choix définitif de la direction par le client
 - [ ] Logo horizontal + bannière store
-- [ ] Vérifier la disponibilité du nom « Block Party » (très générique)
+- [x] Nom définitif validé : **Party Block Arena** (`com.ycdesign.partyblockarena`, libre en nom exact sur le Play Store)
 
 ### 5.9 Qualité — 🟡 socle en place
 
@@ -212,7 +215,7 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 
 ### 5.10 Déploiement VPS — ⬜ à faire
 
-- [ ] `api.ycdesign.fr` + `blockparty.ycdesign.fr` en DNS
+- [ ] `api.ycdesign.fr` + `partyblockarena.ycdesign.fr` en DNS
 - [ ] Dockerfile serveur + `docker compose` (app + Caddy)
 - [ ] TLS automatique Caddy
 - [ ] `JWT_SECRET` ≥ 16 caractères, `NODE_ENV=production`
@@ -244,6 +247,8 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 | 29/11 | Assets procéduraux (Canvas/Phaser) | Aucune dépendance artistique, style cohérent, poids minime |
 | 29/11 | Saisie texte en overlay DOM | Évite le clavier virtuel Phaser sur mobile |
 | 29/11 | `createLayer()` au lieu de `Container` pour les modales | Le hit-test `topOnly` de Phaser bloquait les boutons |
+| 29/11 | Nom définitif : **Party Block Arena** (`com.ycdesign.partyblockarena`) | Nom exact disponible sur le Play Store, met en avant le 1v1 |
+| 29/11 | Refill solvable (24 standard + 12 compacts ≤ 4 cases) | Évite les tirages injustes tout en gardant un game over naturel |
 
 ---
 
@@ -254,9 +259,6 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 | Onglet navigateur en arrière-plan | Phaser met la boucle en pause (`visibilitychange`) | Uniquement gênant pour les tests à deux onglets ; sur mobile, pas de onglet |
 | Coupure réseau en duel | Le match est finalisé immédiatement | Pas de reprise ; à améliorer avec la fenêtre de grâce serveur |
 | Pseudo en doublon | Aucun contrôle d'unicité | Deux joueurs peuvent avoir le même pseudo (le code les distingue) |
-| Classement | API prête, pas d'écran | Fonction invisible |
-| Suppression d'ami | Événement serveur prêt, pas de bouton | À ajouter dans l'onglet Amis |
-| Nom « Block Party » | Très générique, probablement déjà pris | Risque de refus / confusion sur le store |
 | Crédits modèle d'image | Génération IA indisponible (solde) | Contourné par les icônes Canvas |
 
 ---
@@ -272,13 +274,13 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 
 **Critère de sortie :** un duel complet gagné/perdu sur deux appareils, sans erreur console.
 
-### Phase B — Finitions solo (1 à 2 jours)
+### Phase B — Finitions solo (1 à 2 jours) — ✅ fait
 
-- Bouton indice (3 par partie, `findHint`).
-- Écran classement (top 20 + mon rang).
-- Tutoriel première partie.
-- Suppression d'ami + historique des matchs.
-- Transitions et micro-animations manquantes.
+- [x] Bouton indice (3 par partie, `findHint`).
+- [x] Écran classement (top 20 + mon rang).
+- [x] Tutoriel première partie.
+- [x] Suppression d'ami (avec confirmation) + historique des matchs.
+- [ ] Transitions et micro-animations supplémentaires (optionnel).
 
 **Critère de sortie :** parcours complet sans texte mort ni impasse.
 
@@ -292,7 +294,7 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 
 ### Phase D — VPS (1 à 2 jours)
 
-- DNS `api.ycdesign.fr`, `blockparty.ycdesign.fr`.
+- DNS `api.ycdesign.fr`, `partyblockarena.ycdesign.fr`.
 - Dockerfile + compose + Caddy + volumes SQLite.
 - `JWT_SECRET` fort, backups, `/health` surveillé.
 - Build client servi en HTTPS.
@@ -347,11 +349,12 @@ npx capacitor-assets generate --android
 | `VITE_API_URL` | client | auto | URL de l'API |
 | `VITE_ADMOB_BANNER` | client | ID de test | Unité bannière |
 | `VITE_ADMOB_INTERSTITIAL` | client | ID de test | Unité interstitial |
+| `VITE_ADMOB_REWARDED` | client | ID de test | Unité vidéo récompensée (seconde chance) |
 | `CAP_LIVE_RELOAD` / `CAP_SERVER_URL` | client | — | Live reload sur appareil |
 
 ## 11. Checklist avant publication
 
-- [ ] Nom définitif et `appId` figés
+- [x] Nom définitif et `appId` figés (`Party Block Arena` / `com.ycdesign.partyblockarena`)
 - [ ] IDs AdMob réels + `APPLICATION_ID` du manifeste
 - [ ] Keystore de release sauvegardé hors du dépôt
 - [ ] `JWT_SECRET` en variable d'environnement serveur

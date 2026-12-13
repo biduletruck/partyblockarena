@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { ensureThemeTextures } from '../pieceThemes';
 import { COLORS } from '../theme';
 
 export class BootScene extends Phaser.Scene {
@@ -56,9 +57,38 @@ export class BootScene extends Phaser.Scene {
       graphics.clear();
     }
 
+    // Stone/garbage block texture for 1v1 duel attacks.
+    graphics.fillStyle(0x283044, 1);
+    graphics.fillRoundedRect(2, 5, 60, 59, 14);
+    graphics.fillGradientStyle(0x64748b, 0x64748b, 0x3b455e, 0x3b455e, 1);
+    graphics.fillRoundedRect(2, 2, 60, 58, 14);
+    graphics.lineStyle(3, 0x1e293b, 0.7);
+    graphics.beginPath();
+    graphics.moveTo(16, 16);
+    graphics.lineTo(30, 32);
+    graphics.lineTo(24, 48);
+    graphics.moveTo(30, 32);
+    graphics.lineTo(48, 24);
+    graphics.strokePath();
+    graphics.lineStyle(2, 0x94a3b8, 0.35);
+    graphics.strokeRoundedRect(2, 2, 60, 58, 14);
+    graphics.generateTexture('block-stone', 64, 64);
+    graphics.clear();
+
     graphics.fillStyle(0xffffff, 1);
     graphics.fillCircle(8, 8, 7);
     graphics.generateTexture('particle', 16, 16);
+    graphics.clear();
+
+    // Confetti textures (tinted dynamically during Perfect Clear celebration).
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillRoundedRect(0, 0, 16, 8, 2);
+    graphics.generateTexture('confetti-rect', 16, 8);
+    graphics.clear();
+
+    graphics.fillStyle(0xffffff, 1);
+    graphics.fillRoundedRect(0, 0, 22, 6, 3);
+    graphics.generateTexture('confetti-ribbon', 22, 6);
     graphics.clear();
 
     graphics.fillStyle(0xffffff, 0.09);
@@ -67,5 +97,6 @@ export class BootScene extends Phaser.Scene {
     graphics.clear();
 
     graphics.destroy();
+    ensureThemeTextures(this, 0);
   }
 }

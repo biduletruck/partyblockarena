@@ -2,7 +2,7 @@
   "name": "blockparty",
   "version": "0.1.0",
   "private": true,
-  "description": "Block Party - puzzle mobile FR/EN avec mode 1v1",
+  "description": "Party Block Arena - puzzle mobile FR/EN avec mode 1v1",
   "type": "module",
   "workspaces": [
     "apps/*",

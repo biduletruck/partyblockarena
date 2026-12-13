@@ -1,14 +1,17 @@
 import { io, type Socket } from 'socket.io-client';
 import type {
+  AttackTier,
   ClientToServerEvents,
   Invite,
+  MatchAttack,
+  MatchMove,
   MatchProgress,
   MatchResult,
   MatchStart,
   PublicUser,
   ServerToClientEvents,
 } from '@blockparty/protocol';
-import { apiBase, ensureSession } from './api';
+import { apiBase, ensureSession, resetSession } from './api';
 
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
@@ -37,6 +40,7 @@ class NetStore {
 
   private listeners = new Set<Listener>();
   private matchListeners = new Set<(match: MatchStart) => void>();
+  private attackListeners = new Set<(attack: MatchAttack) => void>();
   private socket: GameSocket | null = null;
   private connecting: Promise<void> | null = null;
   private inviteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -49,6 +53,11 @@ class NetStore {
   onMatchStart(listener: (match: MatchStart) => void): () => void {
     this.matchListeners.add(listener);
     return () => this.matchListeners.delete(listener);
+  }
+
+  onMatchAttack(listener: (attack: MatchAttack) => void): () => void {
+    this.attackListeners.add(listener);
+    return () => this.attackListeners.delete(listener);
   }
 
   get connected(): boolean {
@@ -131,7 +140,12 @@ class NetStore {
       this.notify();
     });
 
-    socket.on('connect_error', () => {
+    socket.on('connect_error', (error: Error) => {
+      if (error.message === 'unauthorized') {
+        resetSession();
+        socket.disconnect();
+        this.socket = null;
+      }
       this.setConnection('error');
     });
 
@@ -216,6 +230,10 @@ class NetStore {
       this.notify();
     });
 
+    socket.on('match:attack', (payload: MatchAttack) => {
+      for (const listener of this.attackListeners) listener(payload);
+    });
+
     socket.on('match:end', (payload) => {
       this.result = payload;
       this.match = null;
@@ -276,11 +294,15 @@ class NetStore {
     this.socket?.emit('match:progress', payload);
   }
 
+  sendAttack(matchId: string, tier: AttackTier): void {
+    this.socket?.emit('match:attack', { matchId, tier });
+  }
+
   sendResult(payload: {
     matchId: string;
     score: number;
     lines: number;
-    moves: Array<{ slot: number; x: number; y: number }>;
+    moves: MatchMove[];
   }): void {
     this.socket?.emit('match:end', payload);
   }

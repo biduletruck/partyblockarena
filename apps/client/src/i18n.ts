@@ -113,6 +113,60 @@ const FR = {
   noticeMatchTimeout: 'Temps écoulé.',
   noticeMatchLeft: "L'adversaire a quitté la partie.",
   noticeMatchAdjusted: 'Score vérifié par le serveur.',
+
+  // Phase B: hint, tutorial, leaderboard, history, friend removal
+  hint: 'INDICE',
+  noHintsLeft: 'Plus aucun indice pour cette partie.',
+  tutorialTitle: 'BIENVENUE !',
+  tutorialStep1: '1. Glisse une pièce du bas sur la grille 8×8.',
+  tutorialStep2: '2. Complète une ligne ou une colonne pour l’effacer.',
+  tutorialStep3: '3. Enchaîne les effacements pour multiplier ton score !',
+  tutorialStart: "C'EST PARTI !",
+  leaderboard: 'CLASSEMENT',
+  leaderboardEmpty: 'Aucun score enregistré pour le moment.',
+  leaderboardLoading: 'Chargement du classement…',
+  leaderboardError: 'Impossible de charger le classement.',
+  yourRank: 'TON RANG',
+  unranked: 'Non classé',
+  pts: 'pts',
+  tabHistory: 'HISTORIQUE',
+  noMatches: 'Aucun duel joué pour le moment.',
+  noMatchesHint: 'Défie un joueur en ligne ou un ami pour démarrer !',
+  matchWin: 'VICTOIRE',
+  matchLoss: 'DÉFAITE',
+  matchDraw: 'ÉGALITÉ',
+  removeFriendTitle: 'RETIRER CET AMI ?',
+  removeFriendMessage: 'Voulez-vous vraiment retirer {name} de vos amis ?',
+  confirm: 'CONFIRMER',
+
+  // 1v1 combat bonuses & maluses
+  duelShield: 'BOUCLIER',
+  duelFever: 'FEVER ×2',
+  duelShieldBlocked: 'BOUCLIER ! ATTAQUE PARÉE',
+  duelStoneCleared: '-1 PIERRE !',
+  duelBonus50: '+50 BONUS !',
+  duelComboBroken: 'COMBO BRISÉ !',
+  duelSlotFrozen: 'PIÈCE GELÉE 5s !',
+  duelStonesIncoming: '+{n} PIERRE(S) !',
+
+  // Solo revive (rewarded ad)
+  reviveTitle: 'CONTINUER ?',
+  reviveSubtitle: 'Regarde une vidéo pour libérer le centre du plateau',
+  reviveWatch: 'CONTINUER (PUB)',
+  reviveSkip: 'NON MERCI',
+  reviveLoading: 'Chargement de la pub…',
+  reviveGranted: 'SECONDE CHANCE !',
+  reviveFailed: 'Pub indisponible ou interrompue.',
+  perfectClear: 'PLATEAU VIDE !',
+  newTheme: 'THÈME : {name}',
+
+  // Advanced scoring badges
+  bonusCross: 'CROIX +150',
+  bonusClutch: 'SAUVETAGE ×1.5',
+  bonusTraySweep: 'LOT PARFAIT +200',
+  bonusPerfectClear: '+500 · ×5 (2×)',
+  boostBadge: '⚡ ×5 ({n})',
+  levelBadge: 'NIV.{n}',
 } as const;
 
 export type TranslationKey = keyof typeof FR;
@@ -229,6 +283,60 @@ const EN: Record<TranslationKey, string> = {
   noticeMatchTimeout: 'Time is up.',
   noticeMatchLeft: 'The opponent left the match.',
   noticeMatchAdjusted: 'Score checked by the server.',
+
+  // Phase B: hint, tutorial, leaderboard, history, friend removal
+  hint: 'HINT',
+  noHintsLeft: 'No hints left for this run.',
+  tutorialTitle: 'WELCOME!',
+  tutorialStep1: '1. Drag a piece from the tray onto the 8×8 board.',
+  tutorialStep2: '2. Fill a full row or column to clear it.',
+  tutorialStep3: '3. Chain clears in a row to multiply your score!',
+  tutorialStart: "LET'S PLAY!",
+  leaderboard: 'LEADERBOARD',
+  leaderboardEmpty: 'No scores recorded yet.',
+  leaderboardLoading: 'Loading leaderboard…',
+  leaderboardError: 'Could not load the leaderboard.',
+  yourRank: 'YOUR RANK',
+  unranked: 'Unranked',
+  pts: 'pts',
+  tabHistory: 'HISTORY',
+  noMatches: 'No duels played yet.',
+  noMatchesHint: 'Challenge an online player or a friend to start!',
+  matchWin: 'WIN',
+  matchLoss: 'LOSS',
+  matchDraw: 'DRAW',
+  removeFriendTitle: 'REMOVE FRIEND?',
+  removeFriendMessage: 'Are you sure you want to remove {name} from your friends?',
+  confirm: 'CONFIRM',
+
+  // 1v1 combat bonuses & maluses
+  duelShield: 'SHIELD',
+  duelFever: 'FEVER ×2',
+  duelShieldBlocked: 'SHIELD! ATTACK BLOCKED',
+  duelStoneCleared: '-1 STONE!',
+  duelBonus50: '+50 BONUS!',
+  duelComboBroken: 'COMBO BROKEN!',
+  duelSlotFrozen: 'PIECE FROZEN 5s!',
+  duelStonesIncoming: '+{n} STONE(S)!',
+
+  // Solo revive (rewarded ad)
+  reviveTitle: 'CONTINUE?',
+  reviveSubtitle: 'Watch a video to clear the center of the board',
+  reviveWatch: 'CONTINUE (AD)',
+  reviveSkip: 'NO THANKS',
+  reviveLoading: 'Loading ad…',
+  reviveGranted: 'SECOND CHANCE!',
+  reviveFailed: 'Ad unavailable or skipped.',
+  perfectClear: 'PERFECT CLEAR!',
+  newTheme: 'THEME: {name}',
+
+  // Advanced scoring badges
+  bonusCross: 'CROSS +150',
+  bonusClutch: 'CLUTCH ×1.5',
+  bonusTraySweep: 'PERFECT TRAY +200',
+  bonusPerfectClear: '+500 · ×5 (2×)',
+  boostBadge: '⚡ ×5 ({n})',
+  levelBadge: 'LVL.{n}',
 };
 
 export function getLang(): Lang {

@@ -3,7 +3,7 @@ import type { PublicUser } from '@blockparty/protocol';
 import { sfx } from '../audio';
 import { domPrompt } from '../dom';
 import { noticeText, t } from '../i18n';
-import { ensureSession, updateProfile } from '../net/api';
+import { ensureSession, fetchMatchHistory, updateProfile, type MatchHistoryEntry } from '../net/api';
 import { net } from '../net/store';
 import { loadSave, updateSave } from '../storage';
 import {
@@ -29,7 +29,7 @@ const VIEW = { x: 32, y: 318, w: 656, h: 604 };
 const ROW_H = 92;
 const ROW_GAP = 12;
 
-type Tab = 'online' | 'friends';
+type Tab = 'online' | 'friends' | 'history';
 
 export class VersusScene extends Phaser.Scene {
   private dynamic!: Phaser.GameObjects.Container;
@@ -38,6 +38,8 @@ export class VersusScene extends Phaser.Scene {
   private listMask!: Phaser.Display.Masks.GeometryMask;
 
   private tab: Tab = 'online';
+  private matches: MatchHistoryEntry[] = [];
+  private matchesLoaded = false;
   private scroll = 0;
   private scrollStart = 0;
   private contentHeight = 0;
@@ -54,6 +56,8 @@ export class VersusScene extends Phaser.Scene {
   create(): void {
     sfx.enabled = loadSave().sound;
     this.tab = 'online';
+    this.matches = [];
+    this.matchesLoaded = false;
     this.scroll = 0;
     this.lastNoticeAt = 0;
     this.inviteModalId = null;
@@ -240,18 +244,25 @@ export class VersusScene extends Phaser.Scene {
   }
 
   private buildTabs(): void {
-    this.makeTab(32, 244, 320, 56, t('tabOnline'), this.tab === 'online', () => {
+    this.makeTab(32, 244, 210, 56, t('tabOnline'), this.tab === 'online', () => {
       this.tab = 'online';
       this.scroll = 0;
       this.refresh();
     });
 
     const friendCount = net.friends.length + net.pending.length;
-    const friendsLabel = friendCount > 0 ? `${t('tabFriends')}  ${friendCount}` : t('tabFriends');
-    this.makeTab(368, 244, 320, 56, friendsLabel, this.tab === 'friends', () => {
+    const friendsLabel = friendCount > 0 ? `${t('tabFriends')} ${friendCount}` : t('tabFriends');
+    this.makeTab(255, 244, 210, 56, friendsLabel, this.tab === 'friends', () => {
       this.tab = 'friends';
       this.scroll = 0;
       this.refresh();
+    });
+
+    this.makeTab(478, 244, 210, 56, t('tabHistory'), this.tab === 'history', () => {
+      this.tab = 'history';
+      this.scroll = 0;
+      this.refresh();
+      void this.loadHistory();
     });
   }
 
@@ -278,7 +289,7 @@ export class VersusScene extends Phaser.Scene {
     const text = this.add
       .text(x + width / 2, y + height / 2, label, {
         fontFamily: FONT_TITLE,
-        fontSize: '21px',
+        fontSize: '18px',
         color: active ? INK : TEXT,
         fontStyle: 'bold',
       })
@@ -297,6 +308,10 @@ export class VersusScene extends Phaser.Scene {
 
   private buildList(): number {
     this.listContent.removeAll(true);
+
+    if (this.tab === 'history') {
+      return this.buildHistoryList();
+    }
 
     const rows = this.tab === 'online' ? this.onlineRows() : this.friendRows();
 
@@ -405,7 +420,9 @@ export class VersusScene extends Phaser.Scene {
     }
 
     const canInvite = user.online && user.status !== 'in_game';
-    const invite = makeButton(this, width - 158, y + 20, 142, 52, t('invite'), {
+    const inviteX = kind === 'friend' ? width - 216 : width - 158;
+    const inviteW = kind === 'friend' ? 140 : 142;
+    const invite = makeButton(this, inviteX, y + 20, inviteW, 52, t('invite'), {
       variant: canInvite ? 'primary' : 'ghost',
       fontSize: 18,
       disabled: !canInvite,
@@ -418,17 +435,169 @@ export class VersusScene extends Phaser.Scene {
     this.listContent.add(invite);
 
     if (kind === 'friend') {
-      const remove = this.add
-        .text(width - 10, y + 8, '×', {
-          fontFamily: FONT_BODY,
-          fontSize: '26px',
-          color: MUTED,
-        })
-        .setOrigin(1, 0)
-        .setInteractive({ useHandCursor: true });
-      remove.on('pointerup', () => net.removeFriend(user.id));
+      const remove = makeButton(this, width - 66, y + 20, 50, 52, '×', {
+        variant: 'ghost',
+        fontSize: 24,
+        onClick: () => this.openRemoveFriendConfirm(user),
+      });
       this.listContent.add(remove);
     }
+  }
+
+  private async loadHistory(): Promise<void> {
+    try {
+      await ensureSession();
+      this.matches = await fetchMatchHistory();
+      this.matchesLoaded = true;
+      if (this.tab === 'history') this.refresh();
+    } catch {
+      this.matchesLoaded = true;
+      if (this.tab === 'history') this.refresh();
+    }
+  }
+
+  private buildHistoryList(): number {
+    if (!this.matchesLoaded && this.matches.length === 0) {
+      const loading = this.add
+        .text(W / 2, 180, t('connecting'), {
+          fontFamily: FONT_BODY,
+          fontSize: '21px',
+          color: MUTED,
+        })
+        .setOrigin(0.5, 0);
+      this.listContent.add(loading);
+      return 300;
+    }
+
+    if (this.matches.length === 0) {
+      const title = this.add
+        .text(W / 2, 170, t('noMatches'), {
+          fontFamily: FONT_BODY,
+          fontSize: '22px',
+          color: TEXT,
+          align: 'center',
+          wordWrap: { width: 520 },
+        })
+        .setOrigin(0.5, 0);
+
+      const hint = this.add
+        .text(W / 2, 212, t('noMatchesHint'), {
+          fontFamily: FONT_BODY,
+          fontSize: '18px',
+          color: MUTED,
+          align: 'center',
+          wordWrap: { width: 480 },
+        })
+        .setOrigin(0.5, 0);
+
+      this.listContent.add([title, hint]);
+      return 300;
+    }
+
+    const width = VIEW.w;
+    let y = 0;
+    for (const match of this.matches) {
+      const isWin = match.outcome === 'win';
+      const isLoss = match.outcome === 'loss';
+      const accentColor = isWin ? ACCENT_2 : isLoss ? DANGER : STROKE;
+      const badgeText = isWin ? t('matchWin') : isLoss ? t('matchLoss') : t('matchDraw');
+      const badgeColor = isWin ? '#8ae1c1' : isLoss ? '#ff8e9e' : '#ffd166';
+
+      const panel = this.add.graphics();
+      panel.fillStyle(PANEL, 0.94);
+      panel.fillRoundedRect(0, y, width, ROW_H, 22);
+      panel.lineStyle(2, accentColor, isWin || isLoss ? 0.65 : 0.8);
+      panel.strokeRoundedRect(0, y, width, ROW_H, 22);
+      this.listContent.add(panel);
+
+      const avatar = drawAvatar(
+        this,
+        52,
+        y + ROW_H / 2,
+        26,
+        match.opponent.avatar,
+        match.opponent.pseudo,
+      );
+
+      const oppName = this.add
+        .text(94, y + 18, `vs ${match.opponent.pseudo}`, {
+          fontFamily: FONT_TITLE,
+          fontSize: '22px',
+          color: TEXT,
+          fontStyle: 'bold',
+        })
+        .setOrigin(0, 0);
+
+      const dateStr = new Date(match.endedAt ?? match.startedAt).toLocaleDateString(undefined, {
+        day: '2-digit',
+        month: '2-digit',
+      });
+      const scoreLine = this.add
+        .text(94, y + 50, `${match.myScore} – ${match.opponentScore}  ·  ${dateStr}`, {
+          fontFamily: FONT_BODY,
+          fontSize: '17px',
+          color: MUTED,
+        })
+        .setOrigin(0, 0);
+
+      const badge = this.add
+        .text(width - 24, y + ROW_H / 2, badgeText, {
+          fontFamily: FONT_TITLE,
+          fontSize: '17px',
+          color: INK,
+          backgroundColor: badgeColor,
+          padding: { x: 14, y: 8 },
+          fontStyle: 'bold',
+        })
+        .setOrigin(1, 0.5);
+
+      this.listContent.add([avatar, oppName, scoreLine, badge]);
+      y += ROW_H + ROW_GAP;
+    }
+
+    return y;
+  }
+
+  private openRemoveFriendConfirm(user: PublicUser): void {
+    this.clearModal();
+    const dim = drawDimmer(this, 0.72);
+    const panel = drawPanel(this, 74, 420, 572, 340, { radius: 32 });
+
+    const title = this.add
+      .text(W / 2, 466, t('removeFriendTitle'), {
+        fontFamily: FONT_TITLE,
+        fontSize: '30px',
+        color: TEXT,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5, 0);
+
+    const msg = this.add
+      .text(W / 2, 524, t('removeFriendMessage', { name: user.pseudo }), {
+        fontFamily: FONT_BODY,
+        fontSize: '21px',
+        color: MUTED,
+        align: 'center',
+        wordWrap: { width: 480 },
+      })
+      .setOrigin(0.5, 0);
+
+    const cancel = makeButton(this, 108, 650, 240, 68, t('cancel'), {
+      variant: 'ghost',
+      fontSize: 22,
+      onClick: () => this.clearModal(),
+    });
+
+    const confirm = makeButton(this, 372, 650, 240, 68, t('confirm'), {
+      variant: 'danger',
+      fontSize: 22,
+      onClick: () => {
+        this.clearModal();
+        net.removeFriend(user.id);
+      },
+    });
+
+    this.addModal([dim, panel, title, msg, cancel, confirm]);
   }
 
   private buildFooter(): void {

@@ -34,8 +34,24 @@ export const MatchMoveSchema = z.object({
   slot: z.number().int().min(0).max(2),
   x: z.number().int().min(0).max(7),
   y: z.number().int().min(0).max(7),
+  fever: z.boolean().optional(),
+  bonusScore: z.number().int().min(0).max(50).optional(),
+  clearedStones: z.number().int().min(0).max(2).optional(),
+  incomingStones: z.array(z.tuple([z.number().int().min(0).max(7), z.number().int().min(0).max(7)])).optional(),
+  comboBroken: z.boolean().optional(),
 });
 export type MatchMove = z.infer<typeof MatchMoveSchema>;
+
+export type AttackTier = 1 | 2 | 3;
+
+export interface MatchAttack {
+  matchId: string;
+  tier: AttackTier;
+  stones: number;
+  breakCombo: boolean;
+  freezeSlot: boolean;
+  attackSeed: number;
+}
 
 export interface Invite {
   id: string;
@@ -85,6 +101,7 @@ export interface ServerToClientEvents {
   'invite:declined': (inviteId: string) => void;
   'match:start': (payload: MatchStart) => void;
   'match:progress': (payload: MatchProgress) => void;
+  'match:attack': (payload: MatchAttack) => void;
   'match:end': (payload: MatchResult) => void;
   'server:error': (message: string) => void;
   /** Short, translatable feedback code (see client i18n `notice.*`). */
@@ -102,6 +119,7 @@ export interface ClientToServerEvents {
   'invite:accept': (payload: { inviteId: string }) => void;
   'invite:decline': (payload: { inviteId: string }) => void;
   'match:progress': (payload: MatchProgress) => void;
+  'match:attack': (payload: { matchId: string; tier: AttackTier }) => void;
   'match:end': (payload: {
     matchId: string;
     score: number;

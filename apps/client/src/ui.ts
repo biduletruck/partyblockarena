@@ -97,8 +97,11 @@ export function makeButton(
     return container;
   }
 
+  // Phaser Containers always have origin (0.5, 0.5), so `setSize(width, height)`
+  // shifts hit-test coordinates by (+width/2, +height/2). Offset the hit
+  // rectangle by the same amount so it matches the drawn [0..width, 0..height].
   container.setInteractive(
-    new Phaser.Geom.Rectangle(0, 0, width, height),
+    new Phaser.Geom.Rectangle(width / 2, height / 2, width, height),
     Phaser.Geom.Rectangle.Contains,
   );
   container.on('pointerover', () => container.setAlpha(0.92));
