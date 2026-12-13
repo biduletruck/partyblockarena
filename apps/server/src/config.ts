@@ -13,6 +13,42 @@ function list(value: string | undefined, fallback: string[]): string[] {
     .filter(Boolean);
 }
 
+const DEFAULT_CORS_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'capacitor://localhost',
+  'https://localhost',
+  'http://localhost',
+];
+
+const CAPACITOR_CORS_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+
+function normalizeOriginDomain(raw: string | undefined): string | null {
+  const cleaned = raw
+    ?.trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  return cleaned ? `https://${cleaned}` : null;
+}
+
+function resolveCorsOrigins(): string[] {
+  const configured = list(process.env.CORS_ORIGINS, []);
+  const origins = new Set<string>(configured.length > 0 ? configured : DEFAULT_CORS_ORIGINS);
+
+  const appOrigin = normalizeOriginDomain(process.env.APP_DOMAIN);
+  const apiOrigin = normalizeOriginDomain(process.env.API_DOMAIN);
+
+  if (appOrigin) origins.add(appOrigin);
+  if (apiOrigin) origins.add(apiOrigin);
+
+  if (isProd && (appOrigin || apiOrigin)) {
+    for (const origin of CAPACITOR_CORS_ORIGINS) origins.add(origin);
+  }
+
+  return Array.from(origins);
+}
+
 const isProd = process.env.NODE_ENV === 'production';
 
 /**
@@ -37,14 +73,7 @@ export const config = {
   publicDir: process.env.PUBLIC_DIR ? resolve(process.env.PUBLIC_DIR) : null,
   jwtSecret: resolveSecret(),
   tokenTtl: process.env.TOKEN_TTL ?? '30d',
-  corsOrigins: list(process.env.CORS_ORIGINS, [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:4173',
-    'capacitor://localhost',
-    'https://localhost',
-    'http://localhost',
-  ]),
+  corsOrigins: resolveCorsOrigins(),
   inviteTtlMs: num(process.env.INVITE_TTL_MS, 60_000),
   matchDurationMs: num(process.env.MATCH_DURATION_MS, 90_000),
   matchCountdownMs: num(process.env.MATCH_COUNTDOWN_MS, 4_000),

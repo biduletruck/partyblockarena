@@ -234,8 +234,17 @@ if (config.publicDir && existsSync(config.publicDir)) {
   await app.register(fastifyStatic, {
     root: config.publicDir,
     prefix: '/',
-    maxAge: config.isProd ? '7d' : 0,
+    cacheControl: false,
     index: ['index.html'],
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (config.isProd) {
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+      } else {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+    },
   });
 
   app.setNotFoundHandler((request, reply) => {

@@ -1,0 +1,10 @@
+# Override pour VPS disposant déjà d'un reverse proxy (Nginx, Caddy, Traefik) sur les ports 80/443.
+# Utilisation : docker compose -f docker-compose.yml -f docker-compose.proxy-externe.yml up -d --build
+services:
+  app:
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+
+  caddy:
+    profiles:
+      - caddy-disabled

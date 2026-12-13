@@ -1,0 +1,14 @@
+# Pour n'utiliser qu'un seul domaine (ex: partyblockarena.ycdesign.fr),
+# supprimez simplement `, {$API_DOMAIN:api.ycdesign.fr}` sur la ligne suivante.
+{$APP_DOMAIN:partyblockarena.ycdesign.fr}, {$API_DOMAIN:api.ycdesign.fr} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	reverse_proxy app:3000
+}

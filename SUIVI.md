@@ -207,15 +207,15 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [ ] Tests E2E du parcours 1v1
 - [ ] Tests de charge Socket.IO (nombre de matchs simultanés)
 
-### 5.10 Déploiement VPS — ⬜ à faire
+### 5.10 Déploiement VPS — 🟡 kit prêt (à déployer sur le VPS)
 
 - [ ] `api.ycdesign.fr` + `partyblockarena.ycdesign.fr` en DNS
-- [ ] Dockerfile serveur + `docker compose` (app + Caddy)
-- [ ] TLS automatique Caddy
-- [ ] `JWT_SECRET` ≥ 16 caractères, `NODE_ENV=production`
-- [ ] Sauvegardes SQLite quotidiennes + rotation
-- [ ] Monitoring (`/health`, logs, alerte)
-- [ ] Servir le build client depuis le serveur ou un CDN
+- [x] Dockerfile serveur (`Dockerfile`, `.dockerignore`) + `docker-compose.yml` (app + Caddy) + `docker-compose.proxy-externe.yml`
+- [x] TLS automatique Caddy (`deploy/Caddyfile`) + modèle `.env.example` + guide `deploy/DEPLOY.md`
+- [x] `JWT_SECRET` ≥ 16 caractères, `NODE_ENV=production` et CORS automatique (`APP_DOMAIN`/`API_DOMAIN`)
+- [x] Script de sauvegarde SQLite à chaud + rotation 14 jours (`deploy/backup-sqlite.sh`)
+- [ ] Monitoring (`/health`, logs, alerte) et déploiement effectif sur le VPS
+- [x] Servir le build client depuis le serveur (`PUBLIC_DIR=/app/apps/client/dist`, `Cache-Control: no-cache` sur `index.html`)
 
 ### 5.11 Play Store — ⬜ à faire
 
@@ -282,14 +282,15 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 
 Branche sans publicité : aucun compte AdMob ni bannière/interstitiel requis.
 
-### Phase D — VPS (1 à 2 jours)
+### Phase D — VPS (kit prêt — déploiement sur votre VPS)
 
-- DNS `api.ycdesign.fr`, `partyblockarena.ycdesign.fr`.
-- Dockerfile + compose + Caddy + volumes SQLite.
-- `JWT_SECRET` fort, backups, `/health` surveillé.
-- Build client servi en HTTPS.
+- [x] `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `docker-compose.proxy-externe.yml`, `.env.example`.
+- [x] `deploy/Caddyfile` (TLS automatique), `deploy/backup-sqlite.sh` (WAL-safe), `deploy/DEPLOY.md`.
+- [x] Build client servi en same-origin depuis le serveur Node (`PUBLIC_DIR`).
+- [ ] Pointer le DNS (`partyblockarena.ycdesign.fr` / `api.ycdesign.fr`) et exécuter `docker compose up -d --build` sur le VPS.
+- [ ] Compiler l'APK pointant vers `https://api.ycdesign.fr` et valider `/health`.
 
-**Critère de sortie :** duel entre deux téléphones en 4G sur le domaine public.
+**Critère de sortie :** duel entre deux téléphones en 4G (ou téléphone ↔ navigateur) sur le domaine public.
 
 ### Phase E — Play Store (1 à 2 semaines, dont 14 jours de test)
 
