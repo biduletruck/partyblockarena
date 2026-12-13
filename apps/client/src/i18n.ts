@@ -84,7 +84,6 @@ const FR = {
   inviteSubtitle: 'Course de 90 secondes, mêmes pièces pour les deux.',
   retry: 'RÉESSAYER',
   serverOffline: 'Serveur injoignable',
-  adsNotice: 'Des publicités financent le jeu.',
   serverOfflineHint: 'Vérifie que le serveur tourne sur le port 3000.',
   inMatch: 'EN DUEL',
   duelReady: 'PRÊT ?',
@@ -149,14 +148,12 @@ const FR = {
   duelSlotFrozen: 'PIÈCE GELÉE 5s !',
   duelStonesIncoming: '+{n} PIERRE(S) !',
 
-  // Solo revive (rewarded ad)
+  // Solo revive (free second chance, once per run)
   reviveTitle: 'CONTINUER ?',
-  reviveSubtitle: 'Regarde une vidéo pour libérer le centre du plateau',
-  reviveWatch: 'CONTINUER (PUB)',
+  reviveSubtitle: 'Libère le centre du plateau (1× par partie)',
+  reviveWatch: 'SECONDE CHANCE',
   reviveSkip: 'NON MERCI',
-  reviveLoading: 'Chargement de la pub…',
   reviveGranted: 'SECONDE CHANCE !',
-  reviveFailed: 'Pub indisponible ou interrompue.',
   perfectClear: 'PLATEAU VIDE !',
   newTheme: 'THÈME : {name}',
 
@@ -254,7 +251,6 @@ const EN: Record<TranslationKey, string> = {
   inviteSubtitle: '90-second race, same pieces for both players.',
   retry: 'RETRY',
   serverOffline: 'Server unreachable',
-  adsNotice: 'Ads keep the game free.',
   serverOfflineHint: 'Make sure the server runs on port 3000.',
   inMatch: 'IN MATCH',
   duelReady: 'READY?',
@@ -319,14 +315,12 @@ const EN: Record<TranslationKey, string> = {
   duelSlotFrozen: 'PIECE FROZEN 5s!',
   duelStonesIncoming: '+{n} STONE(S)!',
 
-  // Solo revive (rewarded ad)
+  // Solo revive (free second chance, once per run)
   reviveTitle: 'CONTINUE?',
-  reviveSubtitle: 'Watch a video to clear the center of the board',
-  reviveWatch: 'CONTINUE (AD)',
+  reviveSubtitle: 'Clear the center of the board (1× per run)',
+  reviveWatch: 'SECOND CHANCE',
   reviveSkip: 'NO THANKS',
-  reviveLoading: 'Loading ad…',
   reviveGranted: 'SECOND CHANCE!',
-  reviveFailed: 'Ad unavailable or skipped.',
   perfectClear: 'PERFECT CLEAR!',
   newTheme: 'THEME: {name}',
 

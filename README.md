@@ -8,7 +8,7 @@ Jeu de puzzle mobile inspiré du genre « block puzzle », avec un mode 1v1 en l
 - **Serveur** : Node.js + Fastify + Socket.IO + SQLite.
 - **Cœur de jeu partagé** : `packages/game-core` (plateau 8×8, pièces, score, combos, PRNG déterministe).
 - **Langues** : FR / EN.
-- **Pubs** : AdMob (bannière + interstitial) avec consentement UMP, test IDs par défaut.
+- **Publicité** : aucune (branche `sans-pub`, seconde chance gratuite 1× par partie).
 
 ## Démarrage
 
@@ -71,27 +71,6 @@ npx capacitor-assets generate --android
 Les visuels sont dessinés par `art/icon.html` et `art/splash.html`
 (Canvas 2D, aucune dépendance).
 
-## Publicité (AdMob)
-
-`apps/client/src/ads.ts` :
-
-- bannière adaptative en bas de l'écran, uniquement sur le menu ;
-- interstitial tous les 3 game over, jamais en duel, avec un délai minimum de
-  2 minutes ;
-- vidéo récompensée en fin de partie solo (seconde chance avec timer de 5 s,
-  limitée à 1 fois par partie) ;
-- consentement UMP demandé au premier lancement.
-
-Les identifiants Google de test sont utilisés par défaut :
-
-- `VITE_ADMOB_BANNER`
-- `VITE_ADMOB_INTERSTITIAL`
-- `VITE_ADMOB_REWARDED`
-
-Avant publication, remplacer ces variables **et** le `APPLICATION_ID` dans
-`apps/client/android/app/src/main/AndroidManifest.xml`, puis créer les
-unités de pub dans la console AdMob.
-
 ## Structure
 
 ```
@@ -108,6 +87,6 @@ origin/            # APK de référence (non versionné)
 1. ~~Solo jouable + tests du game-core.~~
 2. ~~Comptes anonymes, présence, lobby, amis.~~
 3. ~~Défi direct par ID, match 1v1 validé côté serveur, revanche.~~
-4. ~~APK Android debug + AdMob test + consentement UMP.~~
+4. ~~APK Android debug (branche `sans-pub`, sans SDK publicitaire).~~
 5. Déploiement VPS (`ycdesign.fr`) + TLS + backups.
 6. Play Store (compte, testeurs, fiche store, politique de confidentialité).

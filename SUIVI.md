@@ -11,7 +11,7 @@
 | Prototype jouable (navigateur) | ✅ Solo + 1v1 validés de bout en bout |
 | APK Android debug | ✅ Construit (`app-debug.apk`, 25,7 Mo) |
 | Test sur téléphone réel | ⬜ Aucun appareil connecté à ce jour |
-| Monétisation | 🟡 Code AdMob prêt (IDs de test), compte AdMob à créer |
+| Monétisation | 🚫 Version sans pub (branche `sans-pub`, AdMob supprimé) |
 | Déploiement VPS | ⬜ Phase 2 |
 | Publication Play Store | ⬜ Phase 3 |
 
@@ -27,7 +27,7 @@
 - 1v1 : joueurs en ligne détectés automatiquement, défi direct, amis.
 - Course de score 90 s sur une seed partagée (mêmes pièces pour les deux).
 - FR / EN, bascule à chaud.
-- Publicité : bannière + interstitial (test IDs).
+- Version 100 % sans publicité (seconde chance gratuite 1× par partie en solo).
 - Android : APK debug installable.
 
 ### Hors périmètre v1 (plus tard)
@@ -57,7 +57,7 @@
 apps/client
   src/scenes/      BootScene, MenuScene, VersusScene, GameScene (solo + duel)
   src/net/         api.ts (REST), store.ts (Socket.IO)
-  src/           ads.ts, i18n.ts, audio.ts, haptics.ts, storage.ts, ui.ts, dom.ts
+  src/           i18n.ts, audio.ts, haptics.ts, storage.ts, ui.ts, dom.ts, pieceThemes.ts
   android/       projet Capacitor (minSdk 24, compile/target 36)
   resources/     icône 1024 + splash 2732 pour capacitor-assets
 apps/server
@@ -170,17 +170,11 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [ ] Sauvegarde et restauration du meilleur score côté compte
 - [ ] Migration Drizzle/Postgres si montée en charge
 
-### 5.6 Monétisation — 🟡 code prêt, à brancher
+### 5.6 Monétisation — 🚫 désactivée (`sans-pub`)
 
-- [x] `apps/client/src/ads.ts` : init, consentement UMP, bannière, interstitial
-- [x] Bannière adaptative uniquement sur le menu
-- [x] Interstitial tous les 3 game over (jamais en duel, 2 min mini)
-- [x] `APPLICATION_ID` de test dans le manifeste Android
-- [x] Permissions `INTERNET` + `AD_ID`
-- [ ] **Créer le compte AdMob** et les unités de pub
-- [ ] Remplacer `VITE_ADMOB_BANNER`, `VITE_ADMOB_INTERSTITIAL`, `VITE_ADMOB_REWARDED` et l'`APPLICATION_ID`
-- [ ] Valider le rendu sur un appareil (bannière, UMP, interstitial, pub récompensée)
-- [x] Option « pub récompensée » (seconde chance en solo, 1× par partie, timer 5 s)
+- [x] Branche `sans-pub` créée sans aucune publicité ni SDK AdMob
+- [x] `@capacitor-community/admob`, `ads.ts`, `APPLICATION_ID` et permission `AD_ID` supprimés
+- [x] Seconde chance (Revive 5 s, 1× par partie solo) convertie en bonus gratuit sans vidéo
 
 ### 5.7 Android / build — 🟡 APK debug OK
 
@@ -188,7 +182,7 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 - [x] Icône + splash déclinés (`capacitor-assets`, 87 fichiers)
 - [x] APK debug signé avec la clé de debug
 - [x] JDK 21 installé (`C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot`)
-- [ ] Test sur appareil physique (bannière, haptiques, clavier DOM)
+- [ ] Test sur appareil physique (haptiques, clavier DOM, 1v1 Wi-Fi)
 - [ ] Version release : keystore, `minifyEnabled`, R8, AAB
 - [ ] Icône Play Store 512×512 + image de couverture
 
@@ -226,12 +220,12 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 ### 5.11 Play Store — ⬜ à faire
 
 - [ ] Compte développeur (25 $ une fois)
-- [ ] Politique de confidentialité (obligatoire : pubs + identifiant publicitaire)
+- [ ] Politique de confidentialité (sans identifiant publicitaire sur la branche `sans-pub`)
 - [ ] Fiche store FR/EN : titre, description courte/longue, captures, icône
 - [ ] Formulaire « Data safety »
 - [ ] Test fermé : 12 testeurs pendant 14 jours (règle des comptes personnels récents)
 - [ ] Build AAB signé, `targetSdk 36`
-- [ ] Vérifier les règles du programme familles / publicité
+- [ ] Vérifier les règles du programme familles
 
 ---
 
@@ -284,13 +278,9 @@ Routes REST : `GET /health`, `GET /api/stats`, `POST /api/auth/device`, `GET /ap
 
 **Critère de sortie :** parcours complet sans texte mort ni impasse.
 
-### Phase C — Monétisation réelle (½ journée + validation AdMob)
+### Phase C — Monétisation — 🚫 ignorée sur `sans-pub`
 
-- Compte AdMob, unités bannière et interstitial.
-- Remplacer les IDs (env + manifeste), rebuild release.
-- Vérifier le consentement UMP dans l'UE (test avec un appareil en Europe).
-
-**Critère de sortie :** bannière et interstitial servis par le vrai compte, consentement recueilli.
+Branche sans publicité : aucun compte AdMob ni bannière/interstitiel requis.
 
 ### Phase D — VPS (1 à 2 jours)
 
@@ -347,15 +337,12 @@ npx capacitor-assets generate --android
 | `MATCH_COUNTDOWN_MS` | serveur | `4000` | Décompte avant départ |
 | `MATCH_GRACE_MS` | serveur | `8000` | Tolérance après la fin |
 | `VITE_API_URL` | client | auto | URL de l'API |
-| `VITE_ADMOB_BANNER` | client | ID de test | Unité bannière |
-| `VITE_ADMOB_INTERSTITIAL` | client | ID de test | Unité interstitial |
-| `VITE_ADMOB_REWARDED` | client | ID de test | Unité vidéo récompensée (seconde chance) |
 | `CAP_LIVE_RELOAD` / `CAP_SERVER_URL` | client | — | Live reload sur appareil |
 
 ## 11. Checklist avant publication
 
 - [x] Nom définitif et `appId` figés (`Party Block Arena` / `com.ycdesign.partyblockarena`)
-- [ ] IDs AdMob réels + `APPLICATION_ID` du manifeste
+- [x] SDK publicitaire retiré (version sans pub)
 - [ ] Keystore de release sauvegardé hors du dépôt
 - [ ] `JWT_SECRET` en variable d'environnement serveur
 - [ ] HTTPS partout, CORS limité au domaine

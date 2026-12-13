@@ -17,7 +17,6 @@ import {
   type ScoreBonuses,
 } from '@blockparty/game-core';
 import type { MatchAttack, MatchMove, MatchResult, PublicUser } from '@blockparty/protocol';
-import { hideBanner, maybeShowInterstitial, preloadRewardedAd, showRewardedAd } from '../ads';
 import { sfx } from '../audio';
 import { haptic } from '../haptics';
 import { getLang, t } from '../i18n';
@@ -143,7 +142,6 @@ export class GameScene extends Phaser.Scene {
   private reviveLayer: ReturnType<typeof createLayer> | null = null;
   private reviveTimerEvent: Phaser.Time.TimerEvent | null = null;
   private reviveUsed = false;
-  private reviveWatching = false;
 
   private hintsLeft = 3;
   private hintButton: Phaser.GameObjects.Container | null = null;
@@ -164,7 +162,6 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     sfx.enabled = loadSave().sound;
-    void hideBanner();
     this.state = createGame(this.duel?.seed ?? this.pendingSeed);
     this.busy = false;
     this.locked = Boolean(this.duel);
@@ -180,7 +177,6 @@ export class GameScene extends Phaser.Scene {
     this.reviveLayer = null;
     this.reviveTimerEvent = null;
     this.reviveUsed = false;
-    this.reviveWatching = false;
     this.themeIndex = 0;
     this.boardGlow = null;
     this.boostBadge = null;
@@ -230,10 +226,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.fadeIn(220, 15, 23, 42);
 
     if (this.duel) this.startDuel();
-    else {
-      void preloadRewardedAd();
-      if (!loadSave().tutorialSeen) this.openTutorial();
-    }
+    else if (!loadSave().tutorialSeen) this.openTutorial();
 
     // Phaser keeps the previous `start()` payload when a scene is started
     // without data, which would silently replay an old duel. Clear it so a
@@ -1826,7 +1819,6 @@ export class GameScene extends Phaser.Scene {
     if (this.reviveLayer || this.gameOverLayer || this.reviveUsed) return;
 
     this.busy = true;
-    this.reviveWatching = false;
 
     const layer = createLayer(this, 900);
     const dim = drawDimmer(this, 0.74);
@@ -1878,61 +1870,34 @@ export class GameScene extends Phaser.Scene {
     };
     drawBar(1);
 
-    const statusText = this.add
-      .text(W / 2, 628, '', {
-        fontFamily: FONT_BODY,
-        fontSize: '19px',
-        color: MUTED,
-      })
-      .setOrigin(0.5, 0);
-
-    const watchButton = makeButton(this, W / 2 - 200, 672, 400, 92, t('reviveWatch'), {
+    const watchButton = makeButton(this, W / 2 - 200, 668, 400, 92, t('reviveWatch'), {
       fontSize: 28,
       onClick: () => {
-        if (this.reviveWatching) return;
-        this.reviveWatching = true;
+        if (this.reviveUsed) return;
+        this.reviveUsed = true;
         this.reviveTimerEvent?.remove(false);
         this.reviveTimerEvent = null;
-        watchButton.setAlpha(0.55);
-        skipButton.setAlpha(0.4);
-        statusText.setText(t('reviveLoading'));
+        this.reviveLayer?.destroy();
+        this.reviveLayer = null;
 
-        void (async () => {
-          const ok = await showRewardedAd();
-          if (!this.scene.isActive()) return;
-
-          this.reviveWatching = false;
-          this.reviveLayer?.destroy();
-          this.reviveLayer = null;
-
-          if (ok) {
-            this.reviveUsed = true;
-            const before = this.state;
-            const revived = reviveGame(this.state);
-            this.state = revived.state;
-            this.syncBoard(true);
-            this.spawnClearFx(before, revived.clearedCells);
-            this.syncTray(true);
-            this.updateHud(0, false);
-            sfx.win();
-            haptic(30);
-            this.showDuelBanner(t('reviveGranted'), '#8ae1c1');
-            this.busy = false;
-          } else {
-            toast(this, t('reviveFailed'));
-            this.showGameOver();
-          }
-        })();
+        const before = this.state;
+        const revived = reviveGame(this.state);
+        this.state = revived.state;
+        this.syncBoard(true);
+        this.spawnClearFx(before, revived.clearedCells);
+        this.syncTray(true);
+        this.updateHud(0, false);
+        sfx.win();
+        haptic(30);
+        this.showDuelBanner(t('reviveGranted'), '#8ae1c1');
+        this.busy = false;
       },
     });
 
-    const skipButton = makeButton(this, W / 2 - 150, 790, 300, 74, t('reviveSkip'), {
+    const skipButton = makeButton(this, W / 2 - 150, 788, 300, 74, t('reviveSkip'), {
       variant: 'ghost',
       fontSize: 22,
-      onClick: () => {
-        if (this.reviveWatching) return;
-        this.closeReviveAndGameOver();
-      },
+      onClick: () => this.closeReviveAndGameOver(),
     });
 
     layer.add([
@@ -1943,7 +1908,6 @@ export class GameScene extends Phaser.Scene {
       countdownText,
       barTrack,
       barFill,
-      statusText,
       watchButton,
       skipButton,
     ]);
@@ -1955,7 +1919,6 @@ export class GameScene extends Phaser.Scene {
       delay: 50,
       loop: true,
       callback: () => {
-        if (this.reviveWatching) return;
         const leftMs = Math.max(0, totalMs - (Date.now() - startedAt));
         countdownText.setText(String(Math.max(1, Math.ceil(leftMs / 1000))));
         drawBar(leftMs / totalMs);
@@ -1984,7 +1947,6 @@ export class GameScene extends Phaser.Scene {
 
     sfx.gameOver();
     haptic(60);
-    void maybeShowInterstitial();
 
     const layer = createLayer(this, 900);
     const dim = drawDimmer(this, 0.72);

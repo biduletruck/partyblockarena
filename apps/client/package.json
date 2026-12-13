@@ -15,7 +15,6 @@
   "dependencies": {
     "@blockparty/game-core": "*",
     "@blockparty/protocol": "*",
-    "@capacitor-community/admob": "^8.5.1",
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
     "@capacitor/haptics": "^8.0.2",
