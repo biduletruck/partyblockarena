@@ -18,19 +18,19 @@ RUN npm run build
 FROM node:24-alpine AS runner
 WORKDIR /app
 
-ENV NODE_ENV=production \
-    HOST=0.0.0.0 \
-    PORT=3000 \
-    DATABASE_PATH=/data/blockparty.db \
-    PUBLIC_DIR=/app/apps/client/dist
-
 COPY package.json package-lock.json ./
 COPY apps/client/package.json apps/client/package.json
 COPY apps/server/package.json apps/server/package.json
 COPY packages/game-core/package.json packages/game-core/package.json
 COPY packages/protocol/package.json packages/protocol/package.json
 
-RUN npm ci --workspace=@blockparty/server --include-workspace-root && npm cache clean --force
+RUN npm ci --include=dev --workspace=@blockparty/server --include-workspace-root && npm cache clean --force
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000 \
+    DATABASE_PATH=/data/blockparty.db \
+    PUBLIC_DIR=/app/apps/client/dist
 
 COPY tsconfig.base.json ./
 COPY packages/game-core/src ./packages/game-core/src
