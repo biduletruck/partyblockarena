@@ -1,6 +1,4 @@
-# Pour n'utiliser qu'un seul domaine (ex: partyblockarena.ycdesign.fr),
-# supprimez simplement `, {$API_DOMAIN:api.ycdesign.fr}` sur la ligne suivante.
-{$APP_DOMAIN:partyblockarena.ycdesign.fr}, {$API_DOMAIN:api.ycdesign.fr} {
+{$APP_DOMAIN:partyblockarena.ycdesign.fr} {
 	encode zstd gzip
 
 	header {

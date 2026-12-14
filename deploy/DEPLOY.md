@@ -6,9 +6,8 @@ Ce guide permet de déployer **Party Block Arena** (client Web jouable dans le n
 
 ## 1. Prérequis réseau et DNS
 
-1. **DNS** : chez votre registrar, créez un ou deux enregistrements `A` (et `AAAA` si IPv6) pointant vers l'IP publique de votre VPS :
-   - `partyblockarena.ycdesign.fr` → IP du VPS
-   - `api.ycdesign.fr` → IP du VPS *(optionnel si vous utilisez un seul domaine)*
+1. **DNS** : chez votre registrar, créez un enregistrement `A` pointant vers l'IP publique de votre VPS (`51.210.8.230`) :
+   - `partyblockarena.ycdesign.fr` → `51.210.8.230` (sert à la fois le jeu Web, l'API REST et les WebSockets 1v1 pour l'APK Android)
 2. **Pare-feu (UFW)** sur le VPS :
    ```bash
    sudo ufw allow 22/tcp
@@ -53,7 +52,6 @@ Renseignez a minima :
 
 ```dotenv
 APP_DOMAIN=partyblockarena.ycdesign.fr
-API_DOMAIN=api.ycdesign.fr
 JWT_SECRET=<la-chaine-generee-par-openssl>
 ```
 
@@ -63,7 +61,7 @@ Lancez les conteneurs :
 docker compose up -d --build
 ```
 
-Caddy obtient automatiquement les certificats Let's Encrypt pour `APP_DOMAIN` et `API_DOMAIN`, et proxifie HTTP + WebSockets (`/socket.io/`) vers le serveur Node.
+Caddy obtient automatiquement le certificat Let's Encrypt pour `APP_DOMAIN` (`partyblockarena.ycdesign.fr`) et proxifie HTTP + WebSockets (`/socket.io/`) vers le serveur Node.
 
 ---
 
@@ -80,7 +78,7 @@ Exemple de bloc serveur Nginx (`/etc/nginx/sites-available/partyblockarena`) ave
 ```nginx
 server {
     listen 80;
-    server_name partyblockarena.ycdesign.fr api.ycdesign.fr;
+    server_name partyblockarena.ycdesign.fr;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -100,7 +98,7 @@ server {
 Puis activez HTTPS avec Certbot :
 
 ```bash
-sudo certbot --nginx -d partyblockarena.ycdesign.fr -d api.ycdesign.fr
+sudo certbot --nginx -d partyblockarena.ycdesign.fr
 ```
 
 ---
@@ -110,7 +108,7 @@ sudo certbot --nginx -d partyblockarena.ycdesign.fr -d api.ycdesign.fr
 ```bash
 docker compose ps
 docker compose logs -f app
-curl -fsS https://api.ycdesign.fr/health
+curl -fsS https://partyblockarena.ycdesign.fr/health
 ```
 
 Réponse attendue de `/health` :
@@ -170,7 +168,7 @@ Sur votre poste Windows (PowerShell), définissez `VITE_API_URL` **en variable d
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Microsoft\jdk-21.0.13.103-hotspot"
-$env:VITE_API_URL = "https://api.ycdesign.fr"
+$env:VITE_API_URL = "https://partyblockarena.ycdesign.fr"
 npm run apk:debug
 ```
 

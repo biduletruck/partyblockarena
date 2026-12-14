@@ -34,7 +34,6 @@ services:
       - "443:443/udp"
     environment:
       APP_DOMAIN: ${APP_DOMAIN:-partyblockarena.ycdesign.fr}
-      API_DOMAIN: ${API_DOMAIN:-api.ycdesign.fr}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
